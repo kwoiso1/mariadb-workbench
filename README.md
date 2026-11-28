@@ -1,0 +1,888 @@
+A project for Area 1, **“SQL that saves you work”**, for the [MariaDB Student Database Projects, 2026-09](https://mariadb.org/bachelor_hackathon_2026-09/).
+
+# MariaDB Workbench: Permission Management and Reconciliation
+
+## 1. Project Overview
+
+MariaDB Workbench is a permission-management and reconciliation application implemented in Python and MariaDB. It manages principals, their desired permissions, their currently effective permissions, and an audit history of application operations.
+
+The application supports five main operations:
+
+- Creating and listing principals.
+- Assigning desired permissions to principals.
+- Comparing desired permissions with effective permissions.
+- Reconciling effective permissions to match the desired state.
+- Inspecting the audit history of a principal.
+
+The project contains two implementations of the same application:
+
+| Implementation | Approach |
+|---|---|
+| Conventional | Uses standard SQL and Python application logic to generate identifiers, compare permission collections, and retrieve affected records. |
+| MariaDB-native | Uses MariaDB-specific SQL capabilities to move selected operations into the database. |
+
+Both implementations expose the same command-line interface and are expected to produce equivalent application results. They use separate databases so their schemas and data can be tested independently.
+
+The objective is not to make every operation faster by moving it into SQL. Instead, the project examines whether particular MariaDB features can reduce application-side work, simplify database interactions, or improve storage efficiency. It also identifies situations where those benefits do not materialise.
+
+### Selected MariaDB capabilities
+
+The project demonstrates three capability families across four concrete applications:
+
+1. **Native UUID storage and database-side UUID generation**
+   - MariaDB `UUID` data type.
+   - `UUID_v4()` as a column default.
+
+2. **SQL set operations**
+   - `EXCEPT` and `INTERSECT` for permission comparison and reconciliation.
+   - An alternative optimized comparison using `UNION ALL` and `GROUP BY`.
+
+3. **DML `RETURNING`**
+   - `INSERT ... RETURNING` for newly inserted records.
+   - `DELETE ... RETURNING` for removed permission records.
+
+The conventional implementation provides a reference point for each capability. The benchmarks examine both individual feature behaviour and complete application operations.
+
+---
+
+## 2. Requirements and Tested Environment
+
+### Requirements
+
+- Python 3.10 or later.
+- MariaDB 11.8 or later.
+- Docker and Docker Compose.
+- The Python dependencies listed in `requirements.txt`.
+
+### Tested environment
+
+| Component | Version / configuration |
+|---|---|
+| Operating system | Windows |
+| Python | 3.13.3 |
+| MariaDB | 11.8.9 |
+| Database deployment | Docker |
+| Database host | `127.0.0.1` |
+| Database port | `3307` |
+| Python database driver | PyMySQL |
+
+The native implementation depends on MariaDB-specific functionality. It is not intended to be a database-independent replacement for the conventional implementation.
+
+---
+
+## 3. Installation and Setup
+
+### 3.1 Clone the repository
+
+```powershell
+git clone <repository-url>
+cd mariadb-workbench
+```
+
+### 3.2 Create a virtual environment
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+```
+
+Install the project dependencies:
+
+```powershell
+pip install -r requirements.txt
+```
+
+### 3.3 Configure the database connection
+
+Create a `.env` file in the project root:
+
+```dotenv
+DB_HOST=127.0.0.1
+DB_PORT=3307
+DB_USER=project
+DB_PASSWORD=your_local_password
+```
+
+The application loads its database configuration from environment variables. The `.env` file contains local credentials and should not be committed to the repository.
+
+The database user must have the privileges required to create and modify the project tables and perform the application's operations. It should not need to be the MariaDB root account.
+
+### 3.4 Start MariaDB
+
+Start the database container:
+
+```powershell
+docker compose up -d
+```
+
+The project uses two separate databases:
+
+- `workbench_conventional`
+- `workbench_native`
+
+Initialize each database using the corresponding implementation:
+
+```powershell
+python -m app.cli --implementation conventional init
+python -m app.cli --implementation native init
+```
+
+Both databases can be initialized independently. The application uses the selected implementation's database when executing commands.
+
+---
+
+## 4. Data Model and Schema Design
+
+The application uses four main tables.
+
+| Table | Responsibility |
+|---|---|
+| `principals` | Stores application users and their identifiers. |
+| `desired_permissions` | Stores the permissions each principal should have. |
+| `effective_permissions` | Stores the permissions currently assigned to each principal. |
+| `audit_events` | Records application actions and associated metadata. |
+
+### 4.1 Principals
+
+The `principals` table stores a principal's identifier, username, and creation timestamp.
+
+The two implementations differ in how the identifier is represented and generated.
+
+**Conventional schema**
+
+- `principal_id` uses `CHAR(36)`.
+- Python generates the UUID using `uuid.uuid4()`.
+- The generated UUID string is supplied in the `INSERT` statement.
+
+**Native schema**
+
+- `principal_id` uses MariaDB's native `UUID` data type.
+- The column has a `UUID_v4()` default.
+- The database generates the identifier when a principal is inserted without an explicit identifier.
+
+The identifier is referenced by the permission and audit tables. Those foreign-key columns use the corresponding identifier type in each database.
+
+The rest of the table structure and its constraints are kept equivalent between implementations.
+
+### 4.2 Desired and Effective Permissions
+
+The application deliberately separates desired permissions from effective permissions.
+
+- **Desired permissions** represent the permissions a principal should have.
+- **Effective permissions** represent the permissions currently assigned to that principal.
+
+Both tables use a composite primary key consisting of `principal_id` and `permission_code`. This prevents the same permission from being stored more than once for a principal.
+
+For example, consider the following state:
+
+| Permission | Desired | Effective |
+|---|---|---|
+| `documents.read` | Yes | Yes |
+| `documents.write` | Yes | No |
+| `users.read` | No | Yes |
+
+The comparison produces:
+
+- Missing: `documents.write`
+- Obsolete: `users.read`
+- Unchanged: `documents.read`
+
+Reconciliation inserts missing permissions and removes obsolete ones. Once reconciliation succeeds, the effective permission set matches the desired permission set.
+
+### 4.3 Audit Events
+
+The `audit_events` table records application actions, including principal creation, permission updates, and reconciliation.
+
+Each event contains an identifier, principal reference, action, metadata, and timestamp. The metadata is serialized as JSON by Python and stored in a `LONGTEXT` column.
+
+The JSON metadata is an application-level representation, not a separate MariaDB feature being evaluated in this project.
+
+### 4.4 Schema Constraints
+
+The schemas use primary keys, unique constraints, foreign keys, and cascading deletion where appropriate.
+
+These constraints enforce important parts of the data model independently of the Python application:
+
+- Usernames must be unique.
+- Permission entries cannot be duplicated for the same principal.
+- Permission and audit records must reference an existing principal.
+- Deleting a principal also removes its associated permission and audit records.
+
+The two schemas intentionally differ in their principal identifier type. This is necessary to compare `CHAR(36)` storage against MariaDB's native `UUID` representation.
+
+---
+
+## 5. Application Architecture
+
+The project separates the command-line interface, database configuration, implementation backends, and reusable feature helpers.
+
+```text
+app/
+├── cli.py
+├── config.py
+├── db.py
+├── initialize.py
+├── conventional.py
+├── native.py
+└── features/
+    ├── __init__.py
+    ├── returning.py
+    ├── set_operations.py
+    └── set_operations_optimized.py
+
+benchmarks/
+├── application_comparison.py
+├── returning_benchmark.py
+├── set_operations_benchmark.py
+└── uuid_benchmark.py
+
+sql/
+├── conventional/
+│   └── 01_schema.sql
+└── native/
+    └── 01_schema.sql
+
+tests/
+├── test_backend_parity.py
+└── test_database.py
+```
+
+The conventional backend implements operations using standard SQL and Python application logic. The native backend uses MariaDB-specific SQL where it provides a useful alternative.
+
+The CLI selects the backend using the `--implementation` argument. Both backends expose the same application operations, allowing equivalent scenarios to be executed against either database.
+
+### Feature helpers
+
+The `app/features/` directory contains reusable database operations:
+
+- `returning.py` provides `execute_returning()`, which executes a DML statement with `RETURNING` and collects the returned rows.
+- `set_operations.py` contains the original SQL set-operation comparison and reconciliation helpers.
+- `set_operations_optimized.py` contains an alternative comparison implementation using `UNION ALL` and `GROUP BY`.
+
+**The active native backend currently imports `set_operations.py`.** The optimized helper was tested as an alternative implementation and is included to document and compare that optimization. Its benchmark results are identified separately in Section 10.
+
+The application uses transactions for operations that modify state. Successful operations are committed, while failures trigger rollback. This is particularly important for reconciliation and audit recording, where a failed operation should not leave partially applied changes.
+
+---
+
+## 6. MariaDB Features and Their Application
+
+This section describes the selected MariaDB capabilities, their conventional alternatives, and the work they remove or relocate in the application.
+
+### 6.1 Native UUID Storage and Database-Side Generation
+
+**Purpose**
+
+UUIDs provide identifiers that can be generated without relying on a central sequential identifier. MariaDB supports a native `UUID` data type and the `UUID_v4()` function for generating version 4 UUID values.
+
+**Conventional implementation**
+
+The conventional backend generates an identifier in Python:
+
+```python
+principal_id = str(uuid.uuid4())
+```
+
+It then inserts the generated string into a `CHAR(36)` column.
+
+The application is therefore responsible for generating the identifier and supplying it to the database.
+
+**MariaDB-native implementation**
+
+The native schema defines the principal identifier as:
+
+```sql
+principal_id UUID NOT NULL DEFAULT UUID_v4()
+```
+
+The application can insert a principal without supplying an identifier:
+
+```sql
+INSERT INTO principals (username)
+VALUES (%s)
+RETURNING principal_id, username;
+```
+
+MariaDB generates the UUID using the column default. The inserted identifier is returned to the application as part of the same operation.
+
+**Practical benefit**
+
+Database-side generation moves identifier generation into the database schema. This removes the need for the native application backend to generate and supply a UUID before inserting a principal.
+
+The native type also provides a different storage representation from a conventional 36-character UUID string.
+
+The storage benchmark is particularly relevant here: in the tested dataset, the native UUID implementation used approximately 30% less estimated InnoDB allocation across the parent and child tables.
+
+**Trade-offs**
+
+The conventional approach is more portable because UUID generation is handled by Python and the database uses a character column.
+
+The native approach relies on MariaDB-specific functionality. Applications that need to support multiple database systems may prefer application-generated UUIDs.
+
+UUIDs should not be treated as authentication secrets. Identifier uniqueness must still be enforced by the database.
+
+### 6.2 SQL Set Operations for Permission Comparison and Reconciliation
+
+**Purpose**
+
+SQL set operations compare the results of queries.
+
+- `EXCEPT` returns values present in the first result but absent from the second.
+- `INTERSECT` returns values present in both results.
+
+These operations can express the differences and overlap between two permission collections.
+
+**Conventional implementation**
+
+The conventional backend retrieves the desired and effective permissions separately. Python then converts the results into sets:
+
+```python
+desired = set(desired_permissions)
+effective = set(effective_permissions)
+
+missing = desired - effective
+obsolete = effective - desired
+unchanged = desired & effective
+```
+
+The application receives both collections and performs the comparison itself.
+
+**Active native implementation**
+
+The active native backend uses the original helpers in `app/features/set_operations.py`.
+
+The comparison uses SQL set-operation queries to calculate missing, obsolete, and unchanged permissions inside MariaDB. This avoids retrieving both complete collections for local Python comparison.
+
+The reconciliation helper also uses SQL set operations to identify which permissions need to remain, be inserted, or be removed.
+
+**Alternative optimized comparison**
+
+The project also includes `app/features/set_operations_optimized.py`, which was tested as an alternative to the original comparison helper.
+
+Its `compare_sets()` implementation uses `UNION ALL` and `GROUP BY` to compare membership in the two input queries.
+
+Instead of calculating each difference and intersection through separate set-operation subqueries, it combines the two inputs and groups their values to determine which input contains each value. The resulting rows are then separated into missing, obsolete, and unchanged collections by the helper.
+
+This optimization reduced the number of intermediate rows returned to Python in the larger benchmark scenarios. At 5,000 values, for example, the optimized implementation returned 5,001 rows for identical sets, compared with 15,001 rows in the original implementation.
+
+The optimized helper is an alternative implementation, not the helper currently imported by the native backend.
+
+**SQL set operations during reconciliation**
+
+The reconciliation workload is distinct from displaying permission differences. It modifies the effective permission table and returns information about the records that were inserted or deleted.
+
+The native reconciliation helper uses SQL set operations to identify unchanged and missing permissions. It also uses DML operations to remove obsolete permissions and insert missing ones. The returned records are used to construct the reconciliation result.
+
+**Practical benefit**
+
+The main architectural benefit is that the database can compare collections that already exist in its tables without requiring the application to retrieve both complete collections for local comparison.
+
+In the application comparison benchmark, the native implementation used fewer cursor execution calls:
+
+| Operation | Conventional | Native |
+|---|---:|---:|
+| Show permissions | 3 | 2 |
+| Reconcile | 8 | 5 |
+
+These are Python cursor API calls, not necessarily individual server executions or network round trips.
+
+**Trade-offs**
+
+SQL set operations are not automatically faster than Python sets. The benchmark results show that Python comparison can be faster, particularly for larger display-comparison workloads.
+
+The alternative optimized comparison substantially improved on the original native comparison, but it still did not outperform the conventional implementation in the tested 5,000-value display scenarios.
+
+The choice depends on where the data resides, how much data needs to be transferred, the query plan, and the cost of processing the results.
+
+The permission model also makes set semantics appropriate: a permission should appear at most once for a principal. Duplicate values are therefore not meaningful comparison results.
+
+### 6.3 INSERT ... RETURNING
+
+**Purpose**
+
+`INSERT ... RETURNING` allows MariaDB to return values from rows inserted by an `INSERT` statement.
+
+Without it, an application may need a separate query to retrieve generated identifiers or database-assigned values.
+
+**Conventional implementation**
+
+The conventional backend inserts a principal using a UUID generated in Python. For audit events, it inserts the record and retrieves its generated identifier separately when that value is required.
+
+The insertion and retrieval are separate database operations.
+
+**MariaDB-native implementation**
+
+The native backend uses `INSERT ... RETURNING` when creating principals:
+
+```sql
+INSERT INTO principals (username)
+VALUES (%s)
+RETURNING principal_id, username;
+```
+
+It also uses `INSERT ... RETURNING` when writing audit events to retrieve the generated event identifier.
+
+The shared `execute_returning()` helper executes the statement and collects the returned rows:
+
+```python
+def execute_returning(cursor, sql, params=()):
+    cursor.execute(sql, params)
+    return list(cursor.fetchall())
+```
+
+**Practical benefit**
+
+The application receives the inserted row directly from the modifying statement. It does not need a separate retrieval query to obtain the returned values.
+
+This is particularly useful when the database generates identifiers or applies defaults that the application needs immediately.
+
+**Trade-offs**
+
+`RETURNING` does not remove the need for transactions or error handling. It is useful when the application needs information about the inserted rows; if no returned values are needed, a normal insert may be sufficient.
+
+The feature also introduces MariaDB-specific SQL into the native backend, so the conventional implementation remains useful where portability matters.
+
+### 6.4 DELETE ... RETURNING
+
+**Purpose**
+
+`DELETE ... RETURNING` allows MariaDB to return values from rows deleted by a `DELETE` statement.
+
+It provides the application with information about deleted records without requiring a separate retrieval query.
+
+**Conventional implementation**
+
+During reconciliation, the conventional backend first retrieves the obsolete effective permission records. It then deletes them and retains the previously retrieved values in Python so that the application can report the changes.
+
+This requires a retrieval operation in addition to the deletion.
+
+**MariaDB-native implementation**
+
+The native reconciliation helper uses `DELETE ... RETURNING` to remove obsolete permissions and retrieve the deleted rows in the same statement.
+
+The returned records are collected using `execute_returning()` and used in the reconciliation result.
+
+**Practical benefit**
+
+The database performs the deletion and returns the affected records as one operation. The application does not need to retrieve the obsolete records in a separate query before deleting them.
+
+The returned rows also correspond directly to the records affected by the deletion statement.
+
+**Trade-offs**
+
+This is useful when the application needs to report or audit which records were removed. If deleted records are not needed, a normal `DELETE` statement may be simpler.
+
+As with `INSERT ... RETURNING`, the feature introduces MariaDB-specific SQL and should be considered alongside portability requirements.
+
+---
+
+## 7. Running the Application
+
+All commands use the same CLI. Replace `native` with `conventional` to run the same operation against the conventional implementation.
+
+### Initialize a database
+
+```powershell
+python -m app.cli --implementation native init
+```
+
+### Create a principal
+
+```powershell
+python -m app.cli --implementation native principal create alice
+```
+
+### List principals
+
+```powershell
+python -m app.cli --implementation native principal list
+```
+
+### Set desired permissions
+
+```powershell
+python -m app.cli --implementation native permissions set alice documents.read documents.write users.read
+```
+
+### Show permission differences
+
+```powershell
+python -m app.cli --implementation native permissions show alice
+```
+
+### Reconcile effective permissions
+
+```powershell
+python -m app.cli --implementation native reconcile alice
+```
+
+### View audit history
+
+```powershell
+python -m app.cli --implementation native history alice
+```
+
+The same commands can be executed against the conventional implementation:
+
+```powershell
+python -m app.cli --implementation conventional permissions show alice
+python -m app.cli --implementation conventional reconcile alice
+```
+
+The two implementations use separate databases. Initialize and populate the selected database before running operations against it.
+
+---
+
+## 8. Testing and Correctness
+
+The project includes tests for database operations and behavioural parity between the conventional and native implementations.
+
+The parity suite runs equivalent scenarios against both databases and checks that the implementations produce equivalent application-level results.
+
+The parity test suite covers:
+
+- Principal creation.
+- Duplicate principal rejection.
+- Permission comparison.
+- Permission reconciliation.
+- Reconciliation idempotence.
+- Empty and overlapping permission sets.
+- Duplicate permission input normalization.
+- Audit history.
+- Missing principal errors.
+- Invalid usernames.
+- Invalid permissions.
+- Transaction rollback after a failed audit operation.
+- Principal identifier schema types.
+
+The parity test suite reports **26 passing tests**.
+
+Run it using:
+
+```powershell
+python -m pytest -v tests/test_backend_parity.py
+```
+
+Correctness checks are also performed in the benchmarks. Benchmark data is prepared outside the timed sections, and the implementations' results are checked for parity so that a faster result is not accepted at the expense of incorrect behaviour.
+
+---
+
+## 9. Benchmark Methodology
+
+The project uses four benchmark programs:
+
+| Benchmark | Main question |
+|---|---|
+| `uuid_benchmark.py` | How do native UUID storage and database-side generation compare with character UUID storage and Python generation? |
+| `returning_benchmark.py` | What is the effect of retrieving inserted and deleted records using `RETURNING`? |
+| `application_comparison.py` | How do the complete conventional and native application operations compare? |
+| `set_operations_benchmark.py` | How do Python set comparisons and native SQL comparisons behave across different dataset sizes and overlap patterns? |
+
+### 9.1 Measurement Approach
+
+Where applicable, the benchmarks use warmup rounds followed by repeated measured rounds. Implementations are executed in alternating order to reduce systematic ordering effects.
+
+Results include medians and additional distribution statistics such as means, standard deviations, and interquartile ranges. Paired improvement values are calculated from corresponding conventional and native measurements.
+
+The benchmarks distinguish between data preparation and timed operations. Preparation, state restoration, and correctness verification are excluded where appropriate.
+
+### 9.2 What the Timings Include
+
+The timing boundaries differ by benchmark:
+
+- **UUID generation and insertion:** connection setup is excluded; deletion, insertion, and commits are included.
+- **UUID lookup and joins:** connection setup is excluded; query execution and fetching are included.
+- **RETURNING:** connection setup, SQL execution, fetching, and commit are included. Data preparation and correctness verification are excluded.
+- **Application comparison:** connection setup, SQL execution, fetching, Python processing, and commit are included. State restoration and correctness verification are excluded.
+- **Set operations:** connection setup, query execution, fetching, Python processing, and commit are included. Dataset preparation and state restoration are excluded.
+
+The benchmarks run in a single development environment. They are intended as controlled comparisons of these implementations, not as a general performance evaluation of MariaDB.
+
+---
+
+## 10. Benchmark Results
+
+### 10.1 Application-Level Comparison
+
+The application benchmark executes the actual `show_permissions()` and `reconcile()` functions in both backends.
+
+The original and optimized native set-comparison helpers were measured separately. Both runs used 25 measured rounds and 5 warmup rounds. The only implementation change between the two runs was the native backend's set-operation helper import.
+
+**Optimized native comparison helper**
+
+| Operation | Implementation | Cursor calls | Rows fetched | Median (ms) |
+|---|---|---:|---:|---:|
+| Show permissions | Conventional | 3 | 6 | 54.613 |
+| Show permissions | Native | 2 | 5 | 56.570 |
+| Reconcile | Conventional | 8 | 9 | 67.049 |
+| Reconcile | Native | 5 | 6 | 64.674 |
+
+**Original native comparison helper**
+
+| Operation | Implementation | Cursor calls | Rows fetched | Median (ms) |
+|---|---|---:|---:|---:|
+| Show permissions | Conventional | 3 | 6 | 62.368 |
+| Show permissions | Native | 2 | 10 | 60.435 |
+| Reconcile | Conventional | 8 | 9 | 68.205 |
+| Reconcile | Native | 5 | 6 | 64.660 |
+
+**Interpretation**
+
+The native backend consistently uses fewer cursor execution calls in these application operations. However, the reduction in calls does not translate into a consistent reduction in elapsed time.
+
+For permission inspection, the optimized native implementation fetched fewer rows than the original implementation, but its median execution time was slightly higher than the conventional implementation in that run.
+
+For reconciliation, the optimized and original native implementations produced nearly identical median times. The native implementation was slightly faster than the conventional implementation in both runs, but the differences are small relative to the observed measurement variation.
+
+These results demonstrate why API-call counts and elapsed time should be considered separately. A smaller number of cursor calls does not guarantee a faster application operation.
+
+### 10.2 UUID Benchmark
+
+The UUID benchmark compares Python-generated `CHAR(36)` identifiers with MariaDB-generated native UUID identifiers.
+
+The latest benchmark used 15 measured rounds and 3 warmup rounds. Generation and insertion used 1,000 rows per trial.
+
+**Generation and insertion**
+
+| Measurement | Conventional | Native |
+|---|---:|---:|
+| Median | 51.258 ms | 38.920 ms |
+| Mean | 58.535 ms | 48.481 ms |
+| Standard deviation | 32.927 ms | 24.826 ms |
+
+The native implementation had a 20.10% median paired improvement in generation and insertion. However, the measurements showed substantial variation, so this should not be interpreted as a guaranteed speed improvement.
+
+**Indexed lookup and foreign-key joins**
+
+| Operation | Conventional median (ms) | Native median (ms) |
+|---|---:|---:|
+| Indexed lookup | 2.636 | 2.611 |
+| Foreign-key join | 1.639 | 1.491 |
+
+Lookup performance was effectively equivalent in this test. The native join had a lower median, but its results were considerably more variable. The benchmark does not establish a reliable join-performance advantage.
+
+**Estimated InnoDB allocation**
+
+The storage comparison used 50,000 parent records and 150,000 child records. The values below represent estimated InnoDB page allocations after table analysis, not exact on-disk file sizes.
+
+| Table group | Conventional allocation | Native allocation |
+|---|---:|---:|
+| Parent tables and indexes | 14.23 MB | 10.03 MB |
+| Child tables and indexes | 30.12 MB | 21.03 MB |
+| **Combined** | **44.36 MB** | **31.06 MB** |
+
+The native UUID implementation used approximately **30% less estimated InnoDB allocation** in this dataset.
+
+This is the strongest result from the UUID benchmark. It demonstrates a storage difference in the tested schema and data volume, rather than proving that native UUIDs will provide the same reduction for every workload.
+
+### 10.3 Set-Operations Benchmark
+
+The set-operations benchmark compares Python set processing with the native SQL implementation across three dataset sizes:
+
+- 100 values.
+- 1,000 values.
+- 5,000 values.
+
+It uses four overlap scenarios:
+
+- Identical sets.
+- High overlap (90%).
+- Low overlap (10%).
+- Disjoint sets.
+
+The benchmark uses 25 measured pairs and 5 warmup pairs. It also compares the original native comparison helper against the alternative optimized `UNION ALL` and `GROUP BY` implementation.
+
+#### Permission comparison: effect of the optimization
+
+The following table shows the 5,000-value `show_permissions()` medians from the optimized and original native implementation runs.
+
+| Overlap | Conventional (optimized run) | Optimized native | Original native |
+|---|---:|---:|---:|
+| Identical | 101.950 ms | 108.086 ms | 188.434 ms |
+| 90% | 99.052 ms | 117.098 ms | 228.263 ms |
+| 10% | 106.566 ms | 132.558 ms | 227.299 ms |
+| Disjoint | 103.041 ms | 139.094 ms | 225.690 ms |
+
+The conventional measurements are taken from the optimized-helper run. The original native measurements come from a separate invocation, so absolute comparisons between the two native versions should be treated as indicative rather than as a perfectly controlled head-to-head experiment.
+
+Even with that limitation, the difference is substantial: the optimized comparison reduced native median execution time by approximately 38–49% at 5,000 values compared with the original helper.
+
+The number of rows fetched also fell considerably:
+
+| Overlap | Original native rows fetched | Optimized native rows fetched |
+|---|---:|---:|
+| Identical | 15,001 | 5,001 |
+| 90% | 15,501 | 5,501 |
+| 10% | 19,501 | 9,501 |
+| Disjoint | 20,001 | 10,001 |
+
+The optimization therefore reduced both the number of rows returned to Python and the execution time in these larger display-comparison tests.
+
+However, even the optimized native comparison remained slower than the conventional implementation at 5,000 values in this benchmark. The result is not that SQL comparison is always faster, but that the original native query had avoidable overhead and could be improved substantially.
+
+#### Reconciliation: native SQL set operations
+
+Reconciliation has a different workload from displaying permission differences. It modifies the effective permission table and returns the records that were inserted or deleted.
+
+The following results show the 5,000-value reconciliation benchmark.
+
+**Optimized native implementation run**
+
+| Overlap | Conventional median (ms) | Native median (ms) |
+|---|---:|---:|
+| Identical | 113.629 | 142.162 |
+| 90% | 177.424 | 168.543 |
+| 10% | 425.635 | 226.047 |
+| Disjoint | 442.075 | 224.049 |
+
+**Original native implementation run**
+
+| Overlap | Conventional median (ms) | Native median (ms) |
+|---|---:|---:|
+| Identical | 117.884 | 147.091 |
+| 90% | 191.774 | 170.100 |
+| 10% | 422.763 | 220.889 |
+| Disjoint | 442.481 | 221.293 |
+
+The native reconciliation implementation performs particularly well when the two permission sets have low overlap or are disjoint. In the optimized run, native reconciliation was approximately 47–50% faster by median paired improvement in those scenarios.
+
+For identical sets, the conventional implementation was faster. With high overlap, the results were much closer.
+
+The same general pattern appeared in both native helper versions. This suggests that the reconciliation advantage in low-overlap and disjoint scenarios is not dependent on the `compare_sets()` optimization.
+
+**Interpretation**
+
+The results depend heavily on the operation being measured:
+
+- The optimized native comparison is substantially better than the original native comparison for displaying permission differences.
+- Python sets remain faster for the tested large display-comparison workloads.
+- Native reconciliation performs particularly well when many effective permissions must be removed and many desired permissions must be added.
+- When the sets are identical, the conventional implementation performs better in the tested 5,000-value reconciliation scenarios.
+
+The results demonstrate that database-side set operations should be evaluated against the actual workload. The cost of comparing, modifying, returning, and transferring records differs between inspection and reconciliation.
+
+### 10.4 RETURNING Benchmark
+
+The RETURNING benchmark compares conventional insertion and deletion workflows with MariaDB's `INSERT ... RETURNING` and `DELETE ... RETURNING`.
+
+The latest benchmark used 25 measured rounds and 5 warmup rounds for each batch size. Timings include connection setup, SQL execution, fetching, and commit. Data preparation and correctness verification are excluded.
+
+Both implementations use identical benchmark table definitions for this test, including `CHAR(36)` identifiers. This isolates the effect of `RETURNING` from the different UUID storage representations.
+
+**INSERT**
+
+| Batch size | Conventional median (ms) | Native median (ms) |
+|---:|---:|---:|
+| 1 | 54.308 | 50.918 |
+| 10 | 52.623 | 51.331 |
+| 100 | 55.138 | 52.956 |
+| 1,000 | 83.264 | 71.363 |
+
+**DELETE**
+
+| Batch size | Conventional median (ms) | Native median (ms) |
+|---:|---:|---:|
+| 1 | 54.058 | 51.012 |
+| 10 | 58.668 | 52.260 |
+| 100 | 56.143 | 61.176 |
+| 1,000 | 79.374 | 68.687 |
+
+**Interpretation**
+
+At batch sizes 1 and 10, the differences are relatively small and should not be treated as conclusive performance improvements.
+
+At batch size 100, INSERT favoured the native implementation, while DELETE favoured the conventional implementation.
+
+At batch size 1,000, both operations favoured native `RETURNING`. The median paired improvement was approximately 12.67% for INSERT and 11.17% for DELETE.
+
+The benchmark supports the architectural benefit of retrieving affected records directly from the modifying statement. It also shows that the elapsed-time benefit depends on the batch size and operation.
+
+---
+
+## 11. Overall Findings
+
+The project demonstrates that MariaDB-specific functionality can reduce application-side work, but the performance benefits depend on the operation and workload.
+
+### UUID
+
+The native UUID implementation moves identifier generation into the database and uses a native UUID column type. The strongest measured benefit was storage allocation: approximately 30% less estimated InnoDB allocation in the tested dataset.
+
+Generation and insertion also favoured the native implementation by median, but lookup performance was effectively tied and join results were inconclusive.
+
+### Set operations
+
+SQL set operations allow the database to compare permission collections directly. They are particularly useful during reconciliation, where the database can identify and modify differences without transferring both complete collections to Python.
+
+However, the original native comparison query was inefficient at larger sizes. Replacing it with a grouped comparison materially improved the native implementation, but Python sets still performed better for the tested large display-comparison workloads.
+
+Reconciliation produced a different result: native SQL was substantially faster for low-overlap and disjoint permission sets, while conventional Python processing was faster for identical sets.
+
+### RETURNING
+
+`INSERT ... RETURNING` and `DELETE ... RETURNING` allow the application to retrieve affected records as part of the modifying statement.
+
+The feature removes separate retrieval operations from the native workflow. Its performance benefit was most apparent in the 1,000-row benchmark, while smaller batches showed mixed or relatively small differences.
+
+### Main conclusion
+
+The project does not establish that MariaDB-native operations are universally faster than application-side alternatives.
+
+Instead, it demonstrates three distinct benefits:
+
+1. **Moving responsibility into the database:** native UUID generation.
+2. **Moving data comparison and reconciliation into SQL:** set operations and optimized comparison queries.
+3. **Reducing separate retrieval operations:** DML `RETURNING`.
+
+The most useful implementation depends on where the data resides, the amount of data being processed, the overlap between compared collections, and whether the application needs the affected records returned.
+
+---
+
+## 12. Limitations, Security Considerations, and Future Improvements
+
+### 12.1 Benchmark Limitations
+
+The benchmark results should be interpreted within the limits of the test environment.
+
+- All measurements were performed in a single development environment.
+- Timing variation was present, particularly in operations involving database connections and larger datasets.
+- The benchmarks do not isolate MariaDB server execution time from connection, driver, fetching, and Python processing overhead in every case.
+- Cursor execution-call counts are not equivalent to network round trips.
+- The original and optimized set-comparison implementations were measured in separate invocations. Their absolute timings are therefore indicative rather than a fully controlled direct comparison.
+- The UUID storage results are estimates of InnoDB allocation, not exact database file sizes.
+- The tested dataset sizes and overlap patterns do not represent every possible permission workload.
+
+A production deployment could produce different results depending on its hardware, database configuration, indexes, connection management, data distribution, and workload.
+
+### 12.2 Security Considerations
+
+The project manages permission records, but it is important to distinguish permission management from authorization enforcement.
+
+The application stores and reconciles permission state. It does not, by itself, enforce authorization decisions in external applications or services.
+
+The main security considerations are:
+
+- **SQL injection:** Values should be passed through parameterized queries. Dynamic table and column identifiers require validation because SQL parameters cannot safely substitute identifiers. Identifiers should also be restricted to the intended set of tables and columns.
+- **Database credentials:** Local credentials should remain outside version control. The application should use a dedicated database account with only the privileges it needs rather than relying on the root account.
+- **Data integrity:** Primary keys, unique constraints, and foreign keys help prevent inconsistent permission and audit records.
+- **Transactions:** Permission changes and their associated audit operations should be handled consistently. The test suite includes a rollback scenario for a failed audit operation.
+- **Audit limitations:** `audit_events` is an application-level audit log. It should not be considered tamper-proof or a compliance-grade record because database users with sufficient privileges may still modify or delete it.
+- **UUID limitations:** UUIDs provide identifiers, not access control. Knowing or guessing an identifier must never be treated as proof of authorization.
+
+### 12.3 Known Limitations and Possible Improvements
+
+Possible future improvements include:
+
+- Testing concurrent reconciliation operations and documenting the expected behaviour under competing updates.
+- Evaluating query plans and server-side execution costs for additional dataset sizes.
+- Testing a broader range of permission distributions and database configurations.
+- Adding more detailed operational logging and deployment guidance.
+
+These are possible extensions rather than requirements for the current implementation. The current project focuses on the selected MariaDB capabilities and their practical effects on application code and database operations.
+
+---
+
+## 13. Team and Contributions
+
+**WK Team**
+
+This is a solo project. Project design, implementation, database schema development, testing, benchmarking, and documentation were completed by one team member.
