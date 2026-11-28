@@ -70,66 +70,136 @@ The native implementation depends on MariaDB-specific functionality. It is not i
 
 ---
 
-## 3. Installation and Setup
+##  3. Installation and Setup
 
 ### 3.1 Clone the repository
 
-```powershell
-git clone <repository-url>
+```bash
+git clone https://github.com/kwoiso1/mariadb-workbench.git
 cd mariadb-workbench
 ```
 
-### 3.2 Create a virtual environment
+### 3.2 Create a Python virtual environment
+
+The project requires Python 3.10 or later.
+
+**Windows PowerShell:**
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-```
-
-Install the project dependencies:
-
-```powershell
 pip install -r requirements.txt
 ```
 
-### 3.3 Configure the database connection
+**Linux/macOS:**
 
-Create a `.env` file in the project root:
-
-```dotenv
-DB_HOST=127.0.0.1
-DB_PORT=3307
-DB_USER=project
-DB_PASSWORD=your_local_password
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
 ```
 
-The application loads its database configuration from environment variables. The `.env` file contains local credentials and should not be committed to the repository.
+### 3.3 Configure environment variables
 
-The database user must have the privileges required to create and modify the project tables and perform the application's operations. It should not need to be the MariaDB root account.
+Copy `.env.example` to `.env` in the project root.
+
+**Windows PowerShell:**
+
+```powershell
+Copy-Item .env.example .env
+```
+
+**Linux/macOS:**
+
+```bash
+cp .env.example .env
+```
+
+Edit `.env` and replace the example passwords with local credentials.
+
+| Variable | Purpose |
+|---|---|
+| `MARIADB_ROOT_PASSWORD` | Password for the MariaDB root account inside the container |
+| `MARIADB_PASSWORD` | Password assigned to the application database user |
+| `DB_HOST` | Database host used by Python |
+| `DB_PORT` | Published MariaDB port |
+| `DB_USER` | Database user used by Python |
+| `DB_PASSWORD` | Application connection password |
+
+**Important:** Set `DB_PASSWORD` and `MARIADB_PASSWORD` to the same value. The application uses `DB_PASSWORD` (falling back to `MARIADB_PASSWORD`), while `tests/test_database.py` reads `MARIADB_PASSWORD` directly.
+
+The `.env` file contains local credentials and must not be committed to version control.
 
 ### 3.4 Start MariaDB
 
 Start the database container:
 
-```powershell
+```bash
 docker compose up -d
 ```
 
-The project uses two separate databases:
+The Compose configuration starts MariaDB 11.8 and publishes its database port as `3307` on the host.
+
+The container creates the application database user `project`. The Python application uses this account rather than connecting as root.
+
+### 3.5 Initialize the application databases
+
+The project maintains two separate databases:
 
 - `workbench_conventional`
 - `workbench_native`
 
-Initialize each database using the corresponding implementation:
+Initialize both using the CLI:
 
-```powershell
+```bash
 python -m app.cli --implementation conventional init
 python -m app.cli --implementation native init
 ```
 
-Both databases can be initialized independently. The application uses the selected implementation's database when executing commands.
+Each database receives its corresponding schema from the `sql/` directory.
 
----
+The conventional and native implementations can then be run independently against their respective databases.
+
+### 3.6 Verify the setup
+
+Check that the container is running:
+
+```bash
+docker compose ps
+```
+
+Then run the database feature tests:
+
+```bash
+python -m pytest -v tests/test_database.py
+```
+
+Run the backend parity tests:
+
+```bash
+python -m pytest -v tests/test_backend_parity.py
+```
+
+The parity tests require both application databases to have been initialized.
+
+### 3.7 Stop MariaDB
+
+When finished:
+
+```bash
+docker compose down
+```
+
+This stops and removes the container while preserving the database volume.
+
+To remove the database volume and its stored data as well:
+
+```bash
+docker compose down -v
+```
+
+**Warning:** Removing the volume permanently deletes the databases stored in it.
+
 
 ## 4. Data Model and Schema Design
 
@@ -474,7 +544,169 @@ This is useful when the application needs to report or audit which records were 
 
 As with `INSERT ... RETURNING`, the feature introduces MariaDB-specific SQL and should be considered alongside portability requirements.
 
----
+### 6.5 Standalone SQL Walkthrough
+
+The following examples demonstrate the selected MariaDB features independently of the Python application.
+
+They are intended for MariaDB 11.8 or later and can be executed in a MariaDB SQL client. Temporary tables are used so that the examples do not modify the application's actual tables.
+
+#### Example 1: Native UUID storage and generation
+
+Create a temporary table using MariaDB's native `UUID` type:
+
+```sql
+CREATE TEMPORARY TABLE demo_principals (
+    principal_id UUID NOT NULL DEFAULT UUID_v4(),
+    username VARCHAR(80) NOT NULL UNIQUE,
+    PRIMARY KEY (principal_id)
+);
+```
+
+Insert a principal without providing an identifier:
+
+```sql
+INSERT INTO demo_principals (username)
+VALUES ('alice')
+RETURNING principal_id, username;
+```
+
+MariaDB generates the UUID through the column default. The `RETURNING` clause retrieves the inserted identifier and username.
+
+The conventional alternative would use a `CHAR(36)` column and generate the UUID in the application before insertion.
+
+#### Example 2: EXCEPT and INTERSECT
+
+Create two temporary tables representing desired and effective permissions:
+
+```sql
+CREATE TEMPORARY TABLE demo_desired_permissions (
+    permission_code VARCHAR(100) PRIMARY KEY
+);
+
+CREATE TEMPORARY TABLE demo_effective_permissions (
+    permission_code VARCHAR(100) PRIMARY KEY
+);
+```
+
+Insert sample data:
+
+```sql
+INSERT INTO demo_desired_permissions VALUES
+    ('documents.read'),
+    ('documents.write'),
+    ('users.read');
+
+INSERT INTO demo_effective_permissions VALUES
+    ('documents.read'),
+    ('users.delete');
+```
+
+Find permissions that should be granted:
+
+```sql
+SELECT permission_code
+FROM demo_desired_permissions
+
+EXCEPT
+
+SELECT permission_code
+FROM demo_effective_permissions;
+```
+
+Expected result:
+
+```text
+documents.write
+users.read
+```
+
+Find obsolete permissions that should be removed:
+
+```sql
+SELECT permission_code
+FROM demo_effective_permissions
+
+EXCEPT
+
+SELECT permission_code
+FROM demo_desired_permissions;
+```
+
+Expected result:
+
+```text
+users.delete
+```
+
+Find permissions that already match:
+
+```sql
+SELECT permission_code
+FROM demo_desired_permissions
+
+INTERSECT
+
+SELECT permission_code
+FROM demo_effective_permissions;
+```
+
+Expected result:
+
+```text
+documents.read
+```
+
+These operations correspond to the missing, obsolete, and unchanged permission categories used by the application.
+
+#### Example 3: INSERT ... RETURNING
+
+Create a temporary table for demonstrating DML `RETURNING`:
+
+```sql
+CREATE TEMPORARY TABLE demo_returning (
+    id INT NOT NULL AUTO_INCREMENT,
+    description VARCHAR(100) NOT NULL,
+    PRIMARY KEY (id)
+);
+```
+
+Insert a record and retrieve its generated identifier:
+
+```sql
+INSERT INTO demo_returning (description)
+VALUES ('Example record')
+RETURNING id, description;
+```
+
+The inserted record is returned directly by the modifying statement. A separate `SELECT` is not required to retrieve the affected row.
+
+#### Example 4: DELETE ... RETURNING
+
+Delete the previously inserted record:
+
+```sql
+DELETE FROM demo_returning
+WHERE description = 'Example record'
+RETURNING id, description;
+```
+
+MariaDB returns the deleted record as part of the same statement.
+
+Without `DELETE ... RETURNING`, an application that needs the deleted values would generally retrieve them before executing the deletion.
+
+#### Cleanup
+
+The examples use temporary tables, which are automatically removed when the SQL session ends. They can also be explicitly removed:
+
+```sql
+DROP TEMPORARY TABLE IF EXISTS demo_principals;
+DROP TEMPORARY TABLE IF EXISTS demo_desired_permissions;
+DROP TEMPORARY TABLE IF EXISTS demo_effective_permissions;
+DROP TEMPORARY TABLE IF EXISTS demo_returning;
+```
+
+These examples demonstrate the individual SQL capabilities. The application integrates them into a complete permission-management workflow, with conventional alternatives provided by the other backend.
+
 
 ## 7. Running the Application
 
@@ -531,7 +763,58 @@ python -m app.cli --implementation conventional reconcile alice
 
 The two implementations use separate databases. Initialize and populate the selected database before running operations against it.
 
----
+### 7.1 Complete CLI Demonstration
+
+The application includes a `demo` command that demonstrates the complete reconciliation workflow.
+
+Run it against the native implementation:
+
+```bash
+python -m app.cli --implementation native demo
+```
+
+The command resets the demonstration principal `alice` in the selected database and creates the following initial state.
+
+**Desired permissions:**
+
+- `documents.read`
+- `documents.write`
+- `users.read`
+
+**Currently effective permissions:**
+
+- `documents.read`
+- `users.delete`
+
+The reconciliation should produce the following changes:
+
+```text
+GRANTED
+  + documents.write
+  + users.read
+
+REVOKED
+  - users.delete
+
+UNCHANGED
+  = documents.read
+
+Reconciliation successful.
+Audit event: <generated event ID>
+```
+
+The audit event identifier is generated by the database and will differ between executions.
+
+The same demonstration can be run against the conventional implementation:
+
+```bash
+python -m app.cli --implementation conventional demo
+```
+
+Both implementations should produce equivalent permission changes, although they use different database operations internally.
+
+**Note:** The demonstration deletes and recreates the principal named `alice` in the selected project database. Do not use it against a database containing application data you intend to preserve.
+
 
 ## 8. Testing and Correctness
 

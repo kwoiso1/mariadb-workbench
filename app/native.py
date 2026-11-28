@@ -4,7 +4,7 @@ from pymysql.err import IntegrityError
 
 from app.db import connect
 from app.features.returning import execute_returning
-from app.features.set_operations import compare_sets, reconcile_set
+from app.features.set_operations_optimized import compare_sets, reconcile_set
 
 def get_principal(cursor, username):
     cursor.execute("""
