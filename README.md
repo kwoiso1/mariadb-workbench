@@ -149,16 +149,29 @@ The project maintains two separate databases:
 - `workbench_conventional`
 - `workbench_native`
 
-Initialize both using the CLI:
+The two application schemas are separate from the initial `workbench` database created by Compose. Create them using the MariaDB administrative account, then grant the application account access.
 
-```bash
+**Windows PowerShell:**
+
+```powershell
+$env:DB_USER = "root"
+$env:DB_PASSWORD = "<MARIADB_ROOT_PASSWORD from .env>"
 python -m app.cli --implementation conventional init
 python -m app.cli --implementation native init
+Remove-Item Env:DB_USER
+Remove-Item Env:DB_PASSWORD
+docker compose exec db mariadb -uroot -p -e "GRANT ALL PRIVILEGES ON workbench_conventional.* TO 'project'@'%'; GRANT ALL PRIVILEGES ON workbench_native.* TO 'project'@'%';"
 ```
 
-Each database receives its corresponding schema from the `sql/` directory.
+**Linux/macOS:**
 
-The conventional and native implementations can then be run independently against their respective databases.
+```bash
+DB_USER=root DB_PASSWORD='<MARIADB_ROOT_PASSWORD from .env>' python -m app.cli --implementation conventional init
+DB_USER=root DB_PASSWORD='<MARIADB_ROOT_PASSWORD from .env>' python -m app.cli --implementation native init
+docker compose exec db mariadb -uroot -p -e "GRANT ALL PRIVILEGES ON workbench_conventional.* TO 'project'@'%'; GRANT ALL PRIVILEGES ON workbench_native.* TO 'project'@'%';"
+```
+
+The `mariadb` command prompts for the root password. The Python application and database tests continue to use the restricted `project` account configured in `.env`. Each application database receives its corresponding schema from the `sql/` directory.
 
 ### 3.6 Verify the setup
 
@@ -179,6 +192,18 @@ Run the backend parity tests:
 ```bash
 python -m pytest -v tests/test_backend_parity.py
 ```
+
+Run the complete database-backed test set after initializing both application databases:
+
+```powershell
+python -m pytest -v tests/test_database.py tests/test_backend_parity.py tests/test_set_operations_validation.py tests/test_concurrency.py
+```
+
+The identifier-validation tests do not require MariaDB. The database, parity, and concurrency tests do.
+
+### Continuous integration
+
+`
 
 The parity tests require both application databases to have been initialized.
 
@@ -314,7 +339,13 @@ sql/
 
 tests/
 ├── test_backend_parity.py
-└── test_database.py
+├── test_concurrency.py
+├── test_database.py
+└── test_set_operations_validation.py
+
+.github/
+└── workflows/
+    └── tests.yml
 ```
 
 The conventional backend implements operations using standard SQL and Python application logic. The native backend uses MariaDB-specific SQL where it provides a useful alternative.
@@ -326,12 +357,12 @@ The CLI selects the backend using the `--implementation` argument. Both backends
 The `app/features/` directory contains reusable database operations:
 
 - `returning.py` provides `execute_returning()`, which executes a DML statement with `RETURNING` and collects the returned rows.
-- `set_operations.py` contains the original SQL set-operation comparison and reconciliation helpers.
-- `set_operations_optimized.py` contains an alternative comparison implementation using `UNION ALL` and `GROUP BY`.
+- `set_operations.py` contains the original SQL set-operation comparison and reconciliation helpers. It is retained as a comparison baseline.
+- `set_operations_optimized.py` is the active native helper. Its `compare_sets()` uses `UNION ALL` and `GROUP BY`; its `reconcile_set()` uses MariaDB set operations and DML `RETURNING`.
 
-**The active native backend currently imports `set_operations.py`.** The optimized helper was tested as an alternative implementation and is included to document and compare that optimization. Its benchmark results are identified separately in Section 10.
+**The native backend imports `app.features.set_operations_optimized`.** The original helper is not the active native implementation. The benchmark suite retains both implementations so their comparison behaviour can be measured separately.
 
-The application uses transactions for operations that modify state. Successful operations are committed, while failures trigger rollback. This is particularly important for reconciliation and audit recording, where a failed operation should not leave partially applied changes.
+State-changing permission operations use transactions. Both backends lock the relevant `principals` row with `SELECT ... FOR UPDATE` before reading or changing that principal's desired/effective permission state. Desired-permission updates and reconciliation acquire the same lock first, so they serialize for one principal while operations on different principals can proceed independently. Permission changes and their audit records commit or roll back together.
 
 ---
 
@@ -379,7 +410,9 @@ MariaDB generates the UUID using the column default. The inserted identifier is 
 
 Database-side generation moves identifier generation into the database schema. This removes the need for the native application backend to generate and supply a UUID before inserting a principal.
 
-The native type also provides a different storage representation from a conventional 36-character UUID string.
+The native type also provides a different storage representation from a conventional 36-character UUID string. MariaDB's native UUID representation is compact compared with storing the textual 36-character form, which can reduce the space used by the identifier column and by indexes or child-table foreign-key values that repeat it. The benchmark measures the resulting InnoDB allocation for this project's parent and child tables; it does not establish a universal percentage for other schemas.
+
+The application uses UUID version 4. UUID v4 values are generated from random data (with the version and variant bits reserved), so generation does not depend on a central sequence or clock. The trade-off is that random identifiers do not arrive in chronological order. For very large, write-heavy primary-key indexes, that can reduce insertion locality compared with time-ordered identifiers and may increase index-page churn. UUID v4 is appropriate when independently generated, hard-to-coordinate identifiers are useful; it is not automatically the best choice for every high-write workload.
 
 The storage benchmark is particularly relevant here: in the tested dataset, the native UUID implementation used approximately 30% less estimated InnoDB allocation across the parent and child tables.
 
@@ -387,9 +420,9 @@ The storage benchmark is particularly relevant here: in the tested dataset, the 
 
 The conventional approach is more portable because UUID generation is handled by Python and the database uses a character column.
 
-The native approach relies on MariaDB-specific functionality. Applications that need to support multiple database systems may prefer application-generated UUIDs.
+The native approach relies on MariaDB-specific functionality. Applications that need to support multiple database systems may prefer application-generated UUIDs and a portable representation. Integrations, exports, replication topologies, and migration tooling must agree on how native UUID values are represented and converted; a native type does not remove those interoperability requirements.
 
-UUIDs should not be treated as authentication secrets. Identifier uniqueness must still be enforced by the database.
+UUID v4's random distribution can also be a disadvantage for insertion locality in large clustered indexes. A time-ordered identifier may suit some write-heavy workloads better, although it has different information-leakage and coordination trade-offs. UUIDs should not be treated as authentication secrets. Identifier uniqueness must still be enforced by the database.
 
 ### 6.2 SQL Set Operations for Permission Comparison and Reconciliation
 
@@ -397,10 +430,10 @@ UUIDs should not be treated as authentication secrets. Identifier uniqueness mus
 
 SQL set operations compare the results of queries.
 
-- `EXCEPT` returns values present in the first result but absent from the second.
-- `INTERSECT` returns values present in both results.
+- `EXCEPT` returns distinct values present in the first result but absent from the second.
+- `INTERSECT` returns distinct values present in both results.
 
-These operations can express the differences and overlap between two permission collections.
+MariaDB's set operators use duplicate-eliminating set semantics unless the `ALL` form is requested. Therefore repeated copies of a value do not produce repeated output rows. The optimized comparison has the same effective set semantics: `UNION ALL` initially preserves input rows, while `GROUP BY value` collapses them and `MAX(in_left)` / `MAX(in_right)` records whether each value appeared in either input. In this application, the permission tables' composite primary keys already prevent duplicate permission codes for one principal, but the helper's classification still behaves as a set comparison if its input queries produce duplicates.
 
 **Conventional implementation**
 
@@ -419,23 +452,17 @@ The application receives both collections and performs the comparison itself.
 
 **Active native implementation**
 
-The active native backend uses the original helpers in `app/features/set_operations.py`.
+The active native backend imports `app/features/set_operations_optimized.py`.
 
-The comparison uses SQL set-operation queries to calculate missing, obsolete, and unchanged permissions inside MariaDB. This avoids retrieving both complete collections for local Python comparison.
+Its `compare_sets()` implementation combines the two input queries using `UNION ALL` and classifies membership using `GROUP BY`. Its `reconcile_set()` implementation still uses MariaDB set operations: `INTERSECT` identifies unchanged permissions, while `EXCEPT` identifies missing permissions. DML `RETURNING` retrieves inserted and deleted records.
 
-The reconciliation helper also uses SQL set operations to identify which permissions need to remain, be inserted, or be removed.
+**How the grouped comparison works**
 
-**Alternative optimized comparison**
+The native backend uses `app/features/set_operations_optimized.py` for permission comparison. The helper combines the two input queries with `UNION ALL`, then groups by the value and takes the maximum of each membership flag. This means each distinct value is represented once, even if an input query contains duplicates.
 
-The project also includes `app/features/set_operations_optimized.py`, which was tested as an alternative to the original comparison helper.
+This approach is useful when it avoids several separate set-operation subqueries and reduces intermediate/result rows. In the recorded 5,000-value identical-set benchmark, the optimized implementation returned 5,001 grouped rows, compared with 15,001 rows in the original helper. That is a reduction in rows handled by the application, not proof that the optimized SQL is always faster.
 
-Its `compare_sets()` implementation uses `UNION ALL` and `GROUP BY` to compare membership in the two input queries.
-
-Instead of calculating each difference and intersection through separate set-operation subqueries, it combines the two inputs and groups their values to determine which input contains each value. The resulting rows are then separated into missing, obsolete, and unchanged collections by the helper.
-
-This optimization reduced the number of intermediate rows returned to Python in the larger benchmark scenarios. At 5,000 values, for example, the optimized implementation returned 5,001 rows for identical sets, compared with 15,001 rows in the original implementation.
-
-The optimized helper is an alternative implementation, not the helper currently imported by the native backend.
+The original `app/features/set_operations.py` remains a comparison baseline. The benchmark can therefore compare the original set-operation comparison with the active grouped comparison independently of the reconciliation implementation.
 
 **SQL set operations during reconciliation**
 
@@ -838,13 +865,27 @@ The parity test suite covers:
 - Transaction rollback after a failed audit operation.
 - Principal identifier schema types.
 
-The parity test suite reports **26 passing tests**.
+Additional tests validate dynamic SQL identifiers and exercise real concurrent operations using independent connections and threads. The concurrency suite covers simultaneous reconciliations, a desired-permission update racing with reconciliation, idempotence and audit consistency, rollback after an injected failure, and independence between locks on different principals.
+
+The parity suite previously reported **26 passing tests**. The expanded test count should be taken from the test run for the current checkout rather than treating that historical count as the new total.
 
 Run it using:
 
 ```powershell
 python -m pytest -v tests/test_backend_parity.py
 ```
+
+Run the complete database-backed test set after initializing both application databases:
+
+```powershell
+python -m pytest -v tests/test_database.py tests/test_backend_parity.py tests/test_set_operations_validation.py tests/test_concurrency.py
+```
+
+The identifier-validation tests do not require MariaDB. The database, parity, and concurrency tests do.
+
+### Continuous integration
+
+`.github/workflows/tests.yml` runs on pushes and pull requests. It starts MariaDB 11.8, installs Python 3.13 and the project requirements, configures the same `DB_HOST`, `DB_PORT`, `DB_USER`, and `DB_PASSWORD` settings used locally, initializes both application databases, and runs the database, parity, identifier-validation, and concurrency tests. The workflow is a test definition; a successful local test run does not imply that a GitHub Actions run has passed.
 
 Correctness checks are also performed in the benchmarks. Benchmark data is prepared outside the timed sections, and the implementations' results are checked for parity so that a faster result is not accepted at the expense of incorrect behaviour.
 
@@ -1126,7 +1167,7 @@ The most useful implementation depends on where the data resides, the amount of 
 
 The benchmark results should be interpreted within the limits of the test environment.
 
-- All measurements were performed in a single development environment.
+- All measurements were performed in a single development environment. The archived benchmark documentation does not record enough hardware specifications to identify the exact CPU, memory, or storage device, so no hardware model is attributed to the measurements.
 - Timing variation was present, particularly in operations involving database connections and larger datasets.
 - The benchmarks do not isolate MariaDB server execution time from connection, driver, fetching, and Python processing overhead in every case.
 - Cursor execution-call counts are not equivalent to network round trips.
@@ -1147,7 +1188,7 @@ The main security considerations are:
 - **SQL injection:** Values should be passed through parameterized queries. Dynamic table and column identifiers require validation because SQL parameters cannot safely substitute identifiers. Identifiers should also be restricted to the intended set of tables and columns.
 - **Database credentials:** Local credentials should remain outside version control. The application should use a dedicated database account with only the privileges it needs rather than relying on the root account.
 - **Data integrity:** Primary keys, unique constraints, and foreign keys help prevent inconsistent permission and audit records.
-- **Transactions:** Permission changes and their associated audit operations should be handled consistently. The test suite includes a rollback scenario for a failed audit operation.
+- **Transactions and concurrency:** Desired-permission updates and reconciliation lock the principal row before accessing that principal's permission state. They use the same lock order (principal first, then permission/audit rows), and commit permission changes with their audit event. Independent principals use different row locks. Deadlock and lock-timeout retries are not implemented; such failures roll back and are surfaced to the caller.
 - **Audit limitations:** `audit_events` is an application-level audit log. It should not be considered tamper-proof or a compliance-grade record because database users with sufficient privileges may still modify or delete it.
 - **UUID limitations:** UUIDs provide identifiers, not access control. Knowing or guessing an identifier must never be treated as proof of authorization.
 
@@ -1155,7 +1196,7 @@ The main security considerations are:
 
 Possible future improvements include:
 
-- Testing concurrent reconciliation operations and documenting the expected behaviour under competing updates.
+- Adding automatic retries for transient deadlocks or lock-wait timeouts. The current implementation relies on MariaDB transaction rollback and reports the database error to the caller.
 - Evaluating query plans and server-side execution costs for additional dataset sizes.
 - Testing a broader range of permission distributions and database configurations.
 - Adding more detailed operational logging and deployment guidance.

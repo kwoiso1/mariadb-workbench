@@ -1,0 +1,92 @@
+name: Database tests
+
+'on':
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      mariadb:
+        image: mariadb:11.8
+        env:
+          MARIADB_ROOT_PASSWORD: ci_root_password
+          MARIADB_DATABASE: workbench
+          MARIADB_USER: project
+          MARIADB_PASSWORD: ci_app_password
+        ports:
+          - 3307:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Configure test environment
+        run: |
+          cat > .env <<'EOF'
+          MARIADB_ROOT_PASSWORD=ci_root_password
+          MARIADB_PASSWORD=ci_app_password
+          DB_HOST=127.0.0.1
+          DB_PORT=3307
+          DB_USER=project
+          DB_PASSWORD=ci_app_password
+          EOF
+
+      - name: Initialize conventional and native databases
+        env:
+          DB_USER: root
+          DB_PASSWORD: ci_root_password
+        run: |
+          python -m app.cli --implementation conventional init
+          python -m app.cli --implementation native init
+
+      - name: Grant the application account access to both schemas
+        run: |
+          python - <<'PY'
+          import pymysql
+
+          connection = pymysql.connect(
+              host="127.0.0.1",
+              port=3307,
+              user="root",
+              password="ci_root_password",
+              autocommit=True,
+          )
+          try:
+              with connection.cursor() as cursor:
+                  cursor.execute(
+                      "GRANT ALL PRIVILEGES ON workbench_conventional.* "
+                      "TO 'project'@'%'"
+                  )
+                  cursor.execute(
+                      "GRANT ALL PRIVILEGES ON workbench_native.* "
+                      "TO 'project'@'%'"
+                  )
+          finally:
+              connection.close()
+          PY
+
+      - name: Run database, parity, validation, and concurrency tests
+        run: |
+          python -m pytest -v \
+            tests/test_database.py \
+            tests/test_backend_parity.py \
+            tests/test_set_operations_validation.py \
+            tests/test_concurrency.py

@@ -20,6 +20,29 @@ def get_principal(cursor, username):
 
     return principal
 
+def lock_principal(cursor, username):
+    """Lock one principal row for the duration of the current transaction.
+
+    All operations that change a principal's desired/effective permission
+    state acquire this lock before reading or writing permission rows.
+    """
+    cursor.execute(
+        """
+        SELECT principal_id, username, created_at
+        FROM principals
+        WHERE username = %s
+        FOR UPDATE
+        """,
+        (username,),
+    )
+    principal = cursor.fetchone()
+
+    if principal is None:
+        raise ValueError(f"Principal '{username}' does not exist.")
+
+    return principal
+
+
 def write_audit(cursor, principal_id, action, metadata):
     rows = execute_returning(cursor, """
         INSERT INTO audit_events (principal_id, action, metadata)
@@ -95,7 +118,7 @@ def set_desired_permissions(username, permission_codes):
     connection = connect("native")
     try:
         with connection.cursor() as cursor:
-            principal = get_principal(cursor, username)
+            principal = lock_principal(cursor, username)
             principal_id = principal["principal_id"]
 
             cursor.execute("""
@@ -168,7 +191,7 @@ def reconcile(username):
     connection = connect("native")
     try:
         with connection.cursor() as cursor:
-            principal = get_principal(cursor, username)
+            principal = lock_principal(cursor, username)
             principal_id = principal["principal_id"]
 
             changes = reconcile_set(

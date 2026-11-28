@@ -12,7 +12,20 @@ _IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
 def _validate_identifier(identifier):
-    if not isinstance(identifier, str) or not _IDENTIFIER.fullmatch(identifier):
+    """Accept only simple, unqualified MariaDB identifiers.
+
+    Dynamic identifiers cannot be supplied as SQL value parameters. The
+    helper therefore permits ASCII letters/underscores initially, followed
+    by ASCII letters, digits, or underscores, and enforces MariaDB's
+    64-character identifier limit. SQL fragments and qualified names are
+    deliberately rejected.
+    """
+    if (
+        not isinstance(identifier, str)
+        or not identifier
+        or len(identifier) > 64
+        or not _IDENTIFIER.fullmatch(identifier)
+    ):
         raise ValueError(f"Invalid SQL identifier: {identifier!r}")
 
     return identifier
@@ -22,14 +35,14 @@ def _validate_returning_columns(columns):
     if not isinstance(columns, str):
         raise ValueError("returning_columns must be a string")
 
-    validated = []
+    raw_columns = columns.split(",")
+    if not raw_columns or any(not column.strip() for column in raw_columns):
+        raise ValueError("At least one valid RETURNING column is required")
 
-    for column in columns.split(","):
-        column = column.strip()
-        validated.append(_validate_identifier(column))
-
-    if not validated:
-        raise ValueError("At least one RETURNING column is required")
+    validated = [
+        _validate_identifier(column.strip())
+        for column in raw_columns
+    ]
 
     return ", ".join(validated)
 
