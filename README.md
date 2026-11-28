@@ -203,7 +203,6 @@ The identifier-validation tests do not require MariaDB. The database, parity, an
 
 ### Continuous integration
 
-`
 
 The parity tests require both application databases to have been initialized.
 
@@ -885,9 +884,9 @@ The identifier-validation tests do not require MariaDB. The database, parity, an
 
 ### Continuous integration
 
-`.github/workflows/tests.yml` runs on pushes and pull requests. It starts MariaDB 11.8, installs Python 3.13 and the project requirements, configures the same `DB_HOST`, `DB_PORT`, `DB_USER`, and `DB_PASSWORD` settings used locally, initializes both application databases, and runs the database, parity, identifier-validation, and concurrency tests. The workflow is a test definition; a successful local test run does not imply that a GitHub Actions run has passed.
+`.github/workflows/tests.yml` runs on pushes and pull requests. It starts MariaDB 11.8, installs Python 3.13 and the project requirements, initializes both application databases, and runs the database, backend parity, identifier-validation, and concurrency tests.
 
-Correctness checks are also performed in the benchmarks. Benchmark data is prepared outside the timed sections, and the implementations' results are checked for parity so that a faster result is not accepted at the expense of incorrect behaviour.
+The workflow has successfully completed on the repository's `main` branch. This verifies that the database-backed test suite can run in the configured GitHub Actions environment, rather than only in the local development environment.
 
 ---
 
