@@ -60,11 +60,14 @@ The conventional implementation provides a reference point for each capability. 
 |---|---|
 | Operating system | Windows |
 | Python | 3.13.3 |
-| MariaDB | 11.8.9 |
-| Database deployment | Docker |
-| Database host | `127.0.0.1` |
-| Database port | `3307` |
+| MariaDB runtime observed during development | 11.8.9-MariaDB-ubu2404 |
+| Compose image | `mariadb:11.8` |
+| Database deployment | Docker Compose |
+| Host-to-container port mapping | `3307:3306` |
+| Storage engine | InnoDB (project tables) |
 | Python database driver | PyMySQL |
+
+The Compose service uses the MariaDB 11.8 image, a named data volume, and the image's default server configuration. No custom MariaDB configuration file, server command-line tuning, or container CPU/memory limits are defined in `compose.yaml`. The exact server variables in effect during each benchmark run were not captured. The host CPU, RAM capacity, and storage device were also not recorded, so this README does not attribute benchmark results to a specific hardware model.
 
 The native implementation depends on MariaDB-specific functionality. It is not intended to be a database-independent replacement for the conventional implementation.
 
@@ -130,81 +133,49 @@ Edit `.env` and replace the example passwords with local credentials.
 
 The `.env` file contains local credentials and must not be committed to version control.
 
-### 3.4 Start MariaDB
+### 3.4 MariaDB service
 
-Start the database container:
+The Compose configuration starts MariaDB 11.8 and publishes its database port as `3307` on the host. It creates the application database user `project`, which the Python application uses instead of root.
 
-```bash
-docker compose up -d
-```
+The one-command setup in Section 3.5 starts the service automatically. To start it separately for manual CLI work, use `docker compose up -d`.
 
-The Compose configuration starts MariaDB 11.8 and publishes its database port as `3307` on the host.
+### 3.5 One-command setup and demonstration
 
-The container creates the application database user `project`. The Python application uses this account rather than connecting as root.
-
-### 3.5 Initialize the application databases
-
-The project maintains two separate databases:
-
-- `workbench_conventional`
-- `workbench_native`
-
-The two application schemas are separate from the initial `workbench` database created by Compose. Create them using the MariaDB administrative account, then grant the application account access.
-
-**Windows PowerShell:**
-
-```powershell
-$env:DB_USER = "root"
-$env:DB_PASSWORD = "<MARIADB_ROOT_PASSWORD from .env>"
-python -m app.cli --implementation conventional init
-python -m app.cli --implementation native init
-Remove-Item Env:DB_USER
-Remove-Item Env:DB_PASSWORD
-docker compose exec db mariadb -uroot -p -e "GRANT ALL PRIVILEGES ON workbench_conventional.* TO 'project'@'%'; GRANT ALL PRIVILEGES ON workbench_native.* TO 'project'@'%';"
-```
-
-**Linux/macOS:**
+After creating `.env` and installing the Python requirements, run:
 
 ```bash
-DB_USER=root DB_PASSWORD='<MARIADB_ROOT_PASSWORD from .env>' python -m app.cli --implementation conventional init
-DB_USER=root DB_PASSWORD='<MARIADB_ROOT_PASSWORD from .env>' python -m app.cli --implementation native init
-docker compose exec db mariadb -uroot -p -e "GRANT ALL PRIVILEGES ON workbench_conventional.* TO 'project'@'%'; GRANT ALL PRIVILEGES ON workbench_native.* TO 'project'@'%';"
+python scripts/setup_demo.py
 ```
 
-The `mariadb` command prompts for the root password. The Python application and database tests continue to use the restricted `project` account configured in `.env`. Each application database receives its corresponding schema from the `sql/` directory.
+The script performs the local Docker Compose workflow in this order:
+
+1. Starts the `mariadb:11.8` service.
+2. Waits for MariaDB to accept an administrative connection.
+3. Initializes `workbench_conventional` and `workbench_native` from their respective SQL schema files using the root credentials already stored in `.env`.
+4. Grants the `project` account privileges limited to those two application databases. It does not grant global privileges or use the root account for application operations.
+5. Runs the existing CLI demonstration against both implementations, preserving the conventional/native comparison.
+
+The script does not print passwords. It requires `MARIADB_ROOT_PASSWORD`, `MARIADB_PASSWORD`, and matching `DB_PASSWORD` values in `.env`, with `DB_USER=project`, `DB_HOST=127.0.0.1`, and `DB_PORT=3307`. It uses only the project's existing dependencies.
+
+**Important:** The demonstration deletes and recreates the principal named `alice` in each application database. It leaves other principals untouched. The script asks for confirmation before doing this. Use `python scripts/setup_demo.py --yes` only when you have checked that replacing the two demo principals is acceptable.
+
+The script is specific to the included Docker Compose setup. For an externally managed MariaDB server, a DBA must create the two application databases and grant the `project` account the required database-scoped privileges before initialization and demonstration. Do not put an administrator password in a command-line argument or commit it to the repository.
 
 ### 3.6 Verify the setup
 
-Check that the container is running:
+Check the service:
 
 ```bash
 docker compose ps
 ```
 
-Then run the database feature tests:
+Run the complete test suite:
 
 ```bash
-python -m pytest -v tests/test_database.py
+python -m pytest -v
 ```
 
-Run the backend parity tests:
-
-```bash
-python -m pytest -v tests/test_backend_parity.py
-```
-
-Run the complete database-backed test set after initializing both application databases:
-
-```powershell
-python -m pytest -v tests/test_database.py tests/test_backend_parity.py tests/test_set_operations_validation.py tests/test_concurrency.py
-```
-
-The identifier-validation tests do not require MariaDB. The database, parity, and concurrency tests do.
-
-### Continuous integration
-
-
-The parity tests require both application databases to have been initialized.
+The identifier-validation tests run without MariaDB. The database, parity, and concurrency tests require both initialized application databases and the `project` credentials in `.env`.
 
 ### 3.7 Stop MariaDB
 
@@ -341,6 +312,9 @@ tests/
 ├── test_concurrency.py
 ├── test_database.py
 └── test_set_operations_validation.py
+
+scripts/
+└── setup_demo.py
 
 .github/
 └── workflows/
@@ -839,7 +813,7 @@ python -m app.cli --implementation conventional demo
 
 Both implementations should produce equivalent permission changes, although they use different database operations internally.
 
-**Note:** The demonstration deletes and recreates the principal named `alice` in the selected project database. Do not use it against a database containing application data you intend to preserve.
+**Note:** The CLI demonstration deletes and recreates the principal named `alice` in the selected project database. The setup script runs it against both project databases. Do not use either demonstration against databases containing an `alice` principal whose data you intend to preserve.
 
 
 ## 8. Testing and Correctness
@@ -866,7 +840,7 @@ The parity test suite covers:
 
 Additional tests validate dynamic SQL identifiers and exercise real concurrent operations using independent connections and threads. The concurrency suite covers simultaneous reconciliations, a desired-permission update racing with reconciliation, idempotence and audit consistency, rollback after an injected failure, and independence between locks on different principals.
 
-The parity suite previously reported **26 passing tests**. The expanded test count should be taken from the test run for the current checkout rather than treating that historical count as the new total.
+Use the pytest summary from the current checkout for the authoritative test count.
 
 Run it using:
 
@@ -884,9 +858,38 @@ The identifier-validation tests do not require MariaDB. The database, parity, an
 
 ### Continuous integration
 
-`.github/workflows/tests.yml` runs on pushes and pull requests. It starts MariaDB 11.8, installs Python 3.13 and the project requirements, initializes both application databases, and runs the database, backend parity, identifier-validation, and concurrency tests.
+`.github/workflows/tests.yml` runs on pushes and pull requests. It starts MariaDB 11.8, installs Python 3.13 and the project requirements, initializes both application databases, grants the `project` account access to those schemas, and runs the database, backend parity, identifier-validation, and concurrency tests.
 
-The workflow has successfully completed on the repository's `main` branch. This verifies that the database-backed test suite can run in the configured GitHub Actions environment, rather than only in the local development environment.
+**Recorded successful run:** GitHub Actions run [Database tests #2](https://github.com/kwoiso1/mariadb-workbench/actions/runs/46160188935) completed successfully on `main` on 28 November 2026. It tested commit [`bc8c965f6f9d35dbe0c233ef96130adeabc82a40`](https://github.com/kwoiso1/mariadb-workbench/commit/bc8c965f6f9d35dbe0c233ef96130adeabc82a40); the job took 34 seconds and the full run took 38 seconds. The run had one non-blocking Node.js 20 deprecation warning for the then-configured `actions/checkout@v4` and `actions/setup-python@v5` actions.
+
+The workflow in this checkout updates those actions to Node.js 24-compatible major versions. That updated workflow, and the final documentation/setup-script changes in this checkout, have not yet been run by GitHub Actions. The earlier successful run must not be interpreted as CI verification of this later revision.
+
+Correctness checks are also performed in the benchmarks. Benchmark data is prepared outside the timed sections, and the implementations' results are checked for parity so that a faster result is not accepted at the expense of incorrect behaviour.
+
+### Reproducing from a clean checkout
+
+The following is the documented reproduction procedure; it is not a claim that a clean checkout was executed during this final documentation pass.
+
+```bash
+git clone https://github.com/kwoiso1/mariadb-workbench.git
+cd mariadb-workbench
+python -m venv .venv
+```
+
+Activate the environment (`.venv\Scripts\Activate.ps1` in Windows PowerShell, or `source .venv/bin/activate` on Linux/macOS), then run:
+
+```bash
+python -m pip install -r requirements.txt
+```
+
+Copy `.env.example` to `.env` (`Copy-Item .env.example .env` in PowerShell, or `cp .env.example .env` on Linux/macOS), replace both example passwords with local values, and ensure `DB_PASSWORD` matches `MARIADB_PASSWORD`. Then run:
+
+```bash
+python scripts/setup_demo.py
+python -m pytest -v
+```
+
+The setup script starts the included Compose service, initializes both schemas, applies database-scoped privileges, and demonstrates both backends. The test command runs the local test suite against the initialized databases. A successful reproduction on a different machine still depends on Docker being available and the local environment meeting the documented requirements.
 
 ---
 
@@ -920,6 +923,33 @@ The timing boundaries differ by benchmark:
 - **Set operations:** connection setup, query execution, fetching, Python processing, and commit are included. Dataset preparation and state restoration are excluded.
 
 The benchmarks run in a single development environment. They are intended as controlled comparisons of these implementations, not as a general performance evaluation of MariaDB.
+
+### 9.3 Reproducing the benchmark runs
+
+Start MariaDB and initialize both application databases first. Keep the `.env` application credentials configured for the `project` account. Run each benchmark as a separate command from the repository root:
+
+```bash
+python -m benchmarks.uuid_benchmark
+python -m benchmarks.set_operations_benchmark
+python -m benchmarks.returning_benchmark
+python -m benchmarks.application_comparison
+```
+
+Each program prepares and cleans up its own benchmark data. Run them one at a time rather than concurrently: simultaneous runs would compete for the same MariaDB server and could change the measured timings. The current set-operation benchmark compares the conventional backend with the active native backend, which imports `set_operations_optimized.py`; it does not execute the archived original helper. Original-helper measurements elsewhere in this README were recorded in a separate earlier invocation after temporarily selecting that helper, not as part of the current benchmark script's paired trials.
+
+The following are representative medians already recorded from the benchmark runs documented below; they are not new measurements from this final pass:
+
+| Benchmark/result | Conventional median | Native median | Recorded scenario |
+|---|---:|---:|---|
+| Application `show_permissions` | 54.613 ms | 56.570 ms | Optimized helper run |
+| Application `reconcile` | 67.049 ms | 64.674 ms | Optimized helper run |
+| UUID generation + insertion | 51.258 ms | 38.920 ms | 1,000 rows per trial |
+| `INSERT ... RETURNING` comparison | 83.264 ms | 71.363 ms | Batch size 1,000 |
+| `DELETE ... RETURNING` comparison | 79.374 ms | 68.687 ms | Batch size 1,000 |
+
+For set operations, the 5,000-value optimized-helper run recorded `show_permissions` medians of 103.041 ms (conventional) and 139.094 ms (optimized native) for disjoint sets. The original native result of 225.690 ms came from a separate invocation. These values are retained as separate observations, not represented as a single paired experiment.
+
+Re-running a benchmark can produce different results because of host load, container scheduling, database cache state, storage, and server settings. The README's result tables are historical measurements from the recorded development runs; reproduction commands do not guarantee identical timings.
 
 ---
 
@@ -1013,7 +1043,7 @@ It uses four overlap scenarios:
 - Low overlap (10%).
 - Disjoint sets.
 
-The benchmark uses 25 measured pairs and 5 warmup pairs. It also compares the original native comparison helper against the alternative optimized `UNION ALL` and `GROUP BY` implementation.
+The current script uses 25 measured pairs and 5 warmup pairs, alternating the conventional and native backends. The native backend imports the active optimized helper. The original helper's historical timings are shown separately for context; the current script does not run that archived helper as a third implementation.
 
 #### Permission comparison: effect of the optimization
 
