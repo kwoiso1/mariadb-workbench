@@ -83,10 +83,13 @@ jobs:
               connection.close()
           PY
 
-      - name: Run database, parity, validation, and concurrency tests
+      - name: Run database, parity, semantics, failure-mode, query-plan, and concurrency tests
         run: |
           python -m pytest -v \
             tests/test_database.py \
             tests/test_backend_parity.py \
             tests/test_set_operations_validation.py \
+            tests/test_set_operation_semantics.py \
+            tests/test_failure_modes.py \
+            tests/test_query_plan_diagnostics.py \
             tests/test_concurrency.py

@@ -80,7 +80,9 @@ def test_insert_returning_generates_uuid(db):
         result = cursor.fetchone()
 
     assert result is not None
-    assert str(uuid.UUID(str(result[0]))) == str(result[0])
+    generated = uuid.UUID(str(result[0]))
+    assert str(generated) == str(result[0])
+    assert generated.version == 4
     assert result[1] == "Test inserted task"
     assert result[2] == 3
 
@@ -143,3 +145,12 @@ def test_invalid_priority_is_rejected(db):
         assert exc_info.value.args[0] == 4025
 
     db.rollback()
+
+
+def test_uuid_v7_generation_returns_version_seven(db):
+    with db.cursor() as cursor:
+        cursor.execute("SELECT UUID_v7() AS generated_uuid")
+        result = cursor.fetchone()
+
+    generated = uuid.UUID(str(result[0]))
+    assert generated.version == 7

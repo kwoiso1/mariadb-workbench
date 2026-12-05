@@ -43,6 +43,24 @@ The project demonstrates three capability families across four concrete applicat
 
 The conventional implementation provides a reference point for each capability. The benchmarks examine both individual feature behaviour and complete application operations.
 
+## Quick start
+
+For a local Docker-based demonstration, clone the repository, install the Python requirements, configure `.env`, and run the existing setup script. The script initializes both backends and runs the same demonstration against each.
+
+```bash
+git clone https://github.com/kwoiso1/mariadb-workbench.git
+cd mariadb-workbench
+python -m venv .venv
+```
+
+Activate the environment (`.venv\Scripts\Activate.ps1` in PowerShell, or `source .venv/bin/activate` on Linux/macOS), then run:
+
+```bash
+python -m pip install -r requirements.txt
+```
+
+Copy `.env.example` to `.env`, replace the placeholder passwords, and run `python scripts/setup_demo.py`. Use `Copy-Item .env.example .env` in PowerShell or `cp .env.example .env` on Linux/macOS. The full setup requirements and the confirmation behaviour for the `alice` demo principal are described in Section 3.
+
 ---
 
 ## 2. Requirements and Tested Environment
@@ -175,7 +193,7 @@ Run the complete test suite:
 python -m pytest -v
 ```
 
-The identifier-validation tests run without MariaDB. The database, parity, and concurrency tests require both initialized application databases and the `project` credentials in `.env`.
+The identifier-validation tests run without MariaDB. `test_database.py` uses the Compose-created `workbench` database; the parity, concurrency, failure-mode, set-semantics, and query-plan tests use the initialized conventional/native databases and the `project` credentials in `.env`.
 
 ### 3.7 Stop MariaDB
 
@@ -297,6 +315,7 @@ app/
 
 benchmarks/
 ├── application_comparison.py
+├── query_plan_diagnostics.py
 ├── returning_benchmark.py
 ├── set_operations_benchmark.py
 └── uuid_benchmark.py
@@ -311,6 +330,9 @@ tests/
 ├── test_backend_parity.py
 ├── test_concurrency.py
 ├── test_database.py
+├── test_failure_modes.py
+├── test_query_plan_diagnostics.py
+├── test_set_operation_semantics.py
 └── test_set_operations_validation.py
 
 scripts/
@@ -379,23 +401,33 @@ RETURNING principal_id, username;
 
 MariaDB generates the UUID using the column default. The inserted identifier is returned to the application as part of the same operation.
 
+The two supported generation styles can be inspected directly on MariaDB 11.8:
+
+```sql
+SELECT UUID_v4() AS random_uuid, UUID_v7() AS time_ordered_uuid;
+```
+
+The application uses the v4 default; the query illustrates the available alternative without changing the schema or benchmark configuration.
+
 **Practical benefit**
 
 Database-side generation moves identifier generation into the database schema. This removes the need for the native application backend to generate and supply a UUID before inserting a principal.
 
 The native type also provides a different storage representation from a conventional 36-character UUID string. MariaDB's native UUID representation is compact compared with storing the textual 36-character form, which can reduce the space used by the identifier column and by indexes or child-table foreign-key values that repeat it. The benchmark measures the resulting InnoDB allocation for this project's parent and child tables; it does not establish a universal percentage for other schemas.
 
-The application uses UUID version 4. UUID v4 values are generated from random data (with the version and variant bits reserved), so generation does not depend on a central sequence or clock. The trade-off is that random identifiers do not arrive in chronological order. For very large, write-heavy primary-key indexes, that can reduce insertion locality compared with time-ordered identifiers and may increase index-page churn. UUID v4 is appropriate when independently generated, hard-to-coordinate identifiers are useful; it is not automatically the best choice for every high-write workload.
+The application uses UUID version 4. UUID v4 values are generated from random data (with the version and variant bits reserved), so generation does not depend on a central sequence or clock. They are not naturally ordered by creation time. On a large, write-heavy primary-key index, random insertion positions can reduce locality and increase index-page churn.
 
-The storage benchmark is particularly relevant here: in the tested dataset, the native UUID implementation used approximately 30% less estimated InnoDB allocation across the parent and child tables.
+MariaDB 11.7 and later also provide `UUID_v7()`. UUID v7 places a time component in the higher-order bits, so values are sortable by generation time and may improve insertion locality for indexed keys. That ordering also exposes approximate creation time. UUID v4 is therefore a reasonable choice when avoiding a time component is more important than chronological ordering; UUID v7 is worth evaluating when index locality is a priority. The application retains v4 so the benchmark remains focused on the implemented feature rather than changing the project's identifier policy.
+
+MariaDB documents that statements using `UUID_v4()` are not safe for statement-based replication. Deployments using that replication mode should review their binary-log and replication configuration before adopting database-side UUID generation. UUID values are identifiers, not authentication secrets, and v4 values should not be treated as unpredictable tokens.
+
+The storage benchmark is particularly relevant here: in the tested dataset, the native UUID implementation used approximately 30% less estimated InnoDB allocation across the parent and child tables. This is a measurement of the native type against `CHAR(36)` in this schema; it does not measure v4 against v7 insertion locality.
 
 **Trade-offs**
 
-The conventional approach is more portable because UUID generation is handled by Python and the database uses a character column.
+The conventional approach is more portable because UUID generation is handled by Python and the database uses a character column. The native approach relies on MariaDB-specific functionality. Applications that need to support multiple database systems may prefer application-generated UUIDs and a portable representation. Integrations, exports, replication topologies, and migration tooling must agree on how native UUID values are represented and converted; a native type does not remove those interoperability requirements.
 
-The native approach relies on MariaDB-specific functionality. Applications that need to support multiple database systems may prefer application-generated UUIDs and a portable representation. Integrations, exports, replication topologies, and migration tooling must agree on how native UUID values are represented and converted; a native type does not remove those interoperability requirements.
-
-UUID v4's random distribution can also be a disadvantage for insertion locality in large clustered indexes. A time-ordered identifier may suit some write-heavy workloads better, although it has different information-leakage and coordination trade-offs. UUIDs should not be treated as authentication secrets. Identifier uniqueness must still be enforced by the database.
+References: [MariaDB UUID data type](https://mariadb.com/docs/server/reference/data-types/string-data-types/uuid-data-type), [`UUID_v4()`](https://mariadb.com/docs/server/reference/sql-functions/secondary-functions/miscellaneous-functions/uuid_v4), and [`UUID_v7()`](https://mariadb.com/docs/server/reference/sql-functions/secondary-functions/miscellaneous-functions/uuid_v7).
 
 ### 6.2 SQL Set Operations for Permission Comparison and Reconciliation
 
@@ -407,6 +439,18 @@ SQL set operations compare the results of queries.
 - `INTERSECT` returns distinct values present in both results.
 
 MariaDB's set operators use duplicate-eliminating set semantics unless the `ALL` form is requested. Therefore repeated copies of a value do not produce repeated output rows. The optimized comparison has the same effective set semantics: `UNION ALL` initially preserves input rows, while `GROUP BY value` collapses them and `MAX(in_left)` / `MAX(in_right)` records whether each value appeared in either input. In this application, the permission tables' composite primary keys already prevent duplicate permission codes for one principal, but the helper's classification still behaves as a set comparison if its input queries produce duplicates.
+
+For example, this query returns one row, not two, because `INTERSECT` removes duplicates by default:
+
+```sql
+SELECT value
+FROM (SELECT 'documents.read' AS value UNION ALL SELECT 'documents.read') AS desired
+INTERSECT
+SELECT value
+FROM (SELECT 'documents.read' AS value UNION ALL SELECT 'documents.read') AS effective;
+```
+
+Use `INTERSECT ALL` or `EXCEPT ALL` only when multiplicity is meaningful; the permission model is a set, so the distinct forms are intentional here. The test suite checks both the set-operator behaviour and the grouped helper's duplicate handling. See MariaDB's [`EXCEPT`](https://mariadb.com/docs/server/reference/sql-statements/data-manipulation/selecting-data/set-operations/except) and [`INTERSECT`](https://mariadb.com/docs/server/reference/sql-statements/data-manipulation/selecting-data/set-operations/intersect) references for the `ALL` and `DISTINCT` forms.
 
 **Conventional implementation**
 
@@ -465,6 +509,16 @@ The alternative optimized comparison substantially improved on the original nati
 The choice depends on where the data resides, how much data needs to be transferred, the query plan, and the cost of processing the results.
 
 The permission model also makes set semantics appropriate: a permission should appear at most once for a principal. Duplicate values are therefore not meaningful comparison results.
+
+**Inspecting query plans**
+
+The read-only diagnostic prints `EXPLAIN FORMAT=JSON` plans for the active grouped comparison, the `INTERSECT` query, and the `EXCEPT` query. Initialize the native database and create at least one principal first, then run:
+
+```bash
+python -m benchmarks.query_plan_diagnostics alice
+```
+
+Omit `alice` to inspect the first principal by username. Review the table access type, selected key, estimated rows, and any temporary-table or sorting work in the JSON output. These are optimizer estimates, not actual execution timings or proof of a performance advantage. Plans can change with indexes, table statistics, server version, and data distribution; no plan output is presented as a measured result in this README because the diagnostic was not run for the archived benchmark environment. See MariaDB's [`EXPLAIN FORMAT=JSON` reference](https://mariadb.com/docs/server/reference/sql-statements/administrative-sql-statements/analyze-and-explain-statements/explain-format-json).
 
 ### 6.3 INSERT ... RETURNING
 
@@ -838,27 +892,29 @@ The parity test suite covers:
 - Transaction rollback after a failed audit operation.
 - Principal identifier schema types.
 
-Additional tests validate dynamic SQL identifiers and exercise real concurrent operations using independent connections and threads. The concurrency suite covers simultaneous reconciliations, a desired-permission update racing with reconciliation, idempotence and audit consistency, rollback after an injected failure, and independence between locks on different principals.
+Additional tests validate dynamic SQL identifiers, confirm duplicate-elimination semantics for `EXCEPT` and `INTERSECT`, and exercise real concurrent operations using independent connections and threads. The concurrency suite covers simultaneous reconciliations, a desired-permission update racing with reconciliation, idempotence and audit consistency, rollback after an injected failure, and independence between locks on different principals.
+
+The query-plan test runs all three diagnostic statements against MariaDB in CI and checks that each returns a plan. The failure-mode suite installs a temporary InnoDB trigger that rejects one permission during reconciliation. It verifies that the preceding deletion/insertion work is rolled back, the previously effective permission set remains intact, and no reconciliation audit event is committed. The desired-permission update is a separate, earlier transaction and remains committed; this leaves a visible desired/effective difference that can be reconciled after the database-side failure is corrected. The experiment runs against both backends. The database feature tests also check that the native default produces a UUID v4 value, that `UUID_v7()` returns a version-7 value, and that schema constraints reject invalid data.
 
 Use the pytest summary from the current checkout for the authoritative test count.
 
-Run it using:
+Run the parity suite independently with:
 
-```powershell
+```bash
 python -m pytest -v tests/test_backend_parity.py
 ```
 
-Run the complete database-backed test set after initializing both application databases:
+Run the complete test suite after initializing both application databases:
 
-```powershell
-python -m pytest -v tests/test_database.py tests/test_backend_parity.py tests/test_set_operations_validation.py tests/test_concurrency.py
+```bash
+python -m pytest -v
 ```
 
-The identifier-validation tests do not require MariaDB. The database, parity, and concurrency tests do.
+The identifier-validation tests do not require MariaDB. The database, parity, set-semantics, failure-mode, query-plan, and concurrency tests require the configured MariaDB databases. The failure-mode tests create and drop a temporary trigger in each application database; the `project` account therefore needs the database-scoped trigger privilege granted by the included setup script and CI workflow.
 
 ### Continuous integration
 
-`.github/workflows/tests.yml` runs on pushes and pull requests. It starts MariaDB 11.8, installs Python 3.13 and the project requirements, initializes both application databases, grants the `project` account access to those schemas, and runs the database, backend parity, identifier-validation, and concurrency tests.
+`.github/workflows/tests.yml` runs on pushes and pull requests. It starts MariaDB 11.8, installs Python 3.13 and the project requirements, initializes both application databases, grants the `project` account access to those schemas, and runs the database, backend parity, identifier-validation, set-semantics, failure-mode, query-plan, and concurrency tests.
 
 **Recorded successful run:** GitHub Actions run [Database tests #2](https://github.com/kwoiso1/mariadb-workbench/actions/runs/46160188935) completed successfully on `main` on 28 November 2026. It tested commit [`bc8c965f6f9d35dbe0c233ef96130adeabc82a40`](https://github.com/kwoiso1/mariadb-workbench/commit/bc8c965f6f9d35dbe0c233ef96130adeabc82a40); the job took 34 seconds and the full run took 38 seconds. The run had one non-blocking Node.js 20 deprecation warning for the then-configured `actions/checkout@v4` and `actions/setup-python@v5` actions.
 
@@ -895,7 +951,7 @@ The setup script starts the included Compose service, initializes both schemas, 
 
 ## 9. Benchmark Methodology
 
-The project uses four benchmark programs:
+The project uses four timed benchmark programs and one read-only query-plan diagnostic:
 
 | Benchmark | Main question |
 |---|---|
@@ -903,6 +959,7 @@ The project uses four benchmark programs:
 | `returning_benchmark.py` | What is the effect of retrieving inserted and deleted records using `RETURNING`? |
 | `application_comparison.py` | How do the complete conventional and native application operations compare? |
 | `set_operations_benchmark.py` | How do Python set comparisons and native SQL comparisons behave across different dataset sizes and overlap patterns? |
+| `query_plan_diagnostics.py` | What access paths and estimated intermediate operations does MariaDB report for the active native comparison queries? |
 
 ### 9.1 Measurement Approach
 
@@ -933,9 +990,10 @@ python -m benchmarks.uuid_benchmark
 python -m benchmarks.set_operations_benchmark
 python -m benchmarks.returning_benchmark
 python -m benchmarks.application_comparison
+python -m benchmarks.query_plan_diagnostics alice
 ```
 
-Each program prepares and cleans up its own benchmark data. Run them one at a time rather than concurrently: simultaneous runs would compete for the same MariaDB server and could change the measured timings. The current set-operation benchmark compares the conventional backend with the active native backend, which imports `set_operations_optimized.py`; it does not execute the archived original helper. Original-helper measurements elsewhere in this README were recorded in a separate earlier invocation after temporarily selecting that helper, not as part of the current benchmark script's paired trials.
+The first four commands run the timed benchmarks. The final command is a read-only diagnostic and does not add a timing result. Each program prepares and cleans up its own benchmark data. Run them one at a time rather than concurrently: simultaneous runs would compete for the same MariaDB server and could change the measured timings. The current set-operation benchmark compares the conventional backend with the active native backend, which imports `set_operations_optimized.py`; it does not execute the archived original helper. Original-helper measurements elsewhere in this README were recorded in a separate earlier invocation after temporarily selecting that helper, not as part of the current benchmark script's paired trials.
 
 The following are representative medians already recorded from the benchmark runs documented below; they are not new measurements from this final pass:
 
