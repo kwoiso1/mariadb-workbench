@@ -83,13 +83,22 @@ jobs:
               connection.close()
           PY
 
-      - name: Run database, parity, semantics, failure-mode, query-plan, and concurrency tests
+      - name: Install MariaDB client
         run: |
-          python -m pytest -v \
-            tests/test_database.py \
-            tests/test_backend_parity.py \
-            tests/test_set_operations_validation.py \
-            tests/test_set_operation_semantics.py \
-            tests/test_failure_modes.py \
-            tests/test_query_plan_diagnostics.py \
-            tests/test_concurrency.py
+          sudo apt-get update
+          sudo apt-get install --yes mariadb-client
+
+      - name: Run standalone SQL tutorial
+        run: |
+          cat > "$RUNNER_TEMP/mariadb-client.cnf" <<'EOF'
+          [client]
+          host=127.0.0.1
+          port=3307
+          user=project
+          password=ci_app_password
+          EOF
+          chmod 600 "$RUNNER_TEMP/mariadb-client.cnf"
+          mariadb --defaults-extra-file="$RUNNER_TEMP/mariadb-client.cnf" workbench_native < sql/tutorial.sql
+
+      - name: Run complete test suite
+        run: python -m pytest -v

@@ -1,0 +1,186 @@
+name: Reproducibility evidence
+
+'on':
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  evidence:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    services:
+      mariadb:
+        image: mariadb:11.8
+        env:
+          MARIADB_ROOT_PASSWORD: ci_root_password
+          MARIADB_DATABASE: workbench
+          MARIADB_USER: project
+          MARIADB_PASSWORD: ci_app_password
+        ports:
+          - 3307:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Install dependencies and MariaDB client
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          sudo apt-get update
+          sudo apt-get install --yes mariadb-client
+
+      - name: Configure test environment
+        run: |
+          cat > .env <<'EOF'
+          MARIADB_ROOT_PASSWORD=ci_root_password
+          MARIADB_PASSWORD=ci_app_password
+          DB_HOST=127.0.0.1
+          DB_PORT=3307
+          DB_USER=project
+          DB_PASSWORD=ci_app_password
+          EOF
+
+      - name: Initialize application databases
+        env:
+          DB_USER: root
+          DB_PASSWORD: ci_root_password
+        run: |
+          python -m app.cli --implementation conventional init
+          python -m app.cli --implementation native init
+
+      - name: Grant application privileges
+        run: |
+          python - <<'PY'
+          import pymysql
+
+          connection = pymysql.connect(
+              host="127.0.0.1",
+              port=3307,
+              user="root",
+              password="ci_root_password",
+              autocommit=True,
+          )
+          try:
+              with connection.cursor() as cursor:
+                  cursor.execute(
+                      "GRANT ALL PRIVILEGES ON workbench_conventional.* "
+                      "TO 'project'@'%'"
+                  )
+                  cursor.execute(
+                      "GRANT ALL PRIVILEGES ON workbench_native.* "
+                      "TO 'project'@'%'"
+                  )
+          finally:
+              connection.close()
+          PY
+
+      - name: Capture environment metadata
+        run: |
+          mkdir -p evidence
+          {
+            echo "commit=$(git rev-parse HEAD)"
+            echo "ref=$GITHUB_REF"
+            echo "captured_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "runner_os=$RUNNER_OS"
+            echo "image_os=${ImageOS:-unknown}"
+            echo "image_version=${ImageVersion:-unknown}"
+            echo
+            echo "=== Python ==="
+            python --version
+            python -m pip freeze
+            echo
+            echo "=== Operating system ==="
+            uname -a
+            echo
+            echo "=== CPU ==="
+            lscpu
+            echo
+            echo "=== Memory ==="
+            free -h
+            echo
+            echo "=== Filesystem ==="
+            df -h .
+            echo
+            echo "=== Docker ==="
+            docker version
+          } > evidence/environment.txt
+          python - <<'PY' >> evidence/environment.txt
+          import pymysql
+
+          connection = pymysql.connect(
+              host="127.0.0.1",
+              port=3307,
+              user="project",
+              password="ci_app_password",
+          )
+          try:
+              with connection.cursor() as cursor:
+                  cursor.execute("SELECT VERSION(), @@version_comment")
+                  print("\\n=== MariaDB identity ===")
+                  print(cursor.fetchone())
+                  cursor.execute(
+                      "SHOW VARIABLES WHERE Variable_name IN "
+                      "('sql_mode', 'innodb_page_size', "
+                      "'innodb_buffer_pool_size', 'tx_isolation', "
+                      "'binlog_format', 'performance_schema')"
+                  )
+                  print("\\n=== Selected MariaDB variables ===")
+                  for row in cursor.fetchall():
+                      print(row)
+          finally:
+              connection.close()
+          PY
+
+      - name: Run standalone SQL tutorial
+        run: |
+          cat > "$RUNNER_TEMP/mariadb-client.cnf" <<'EOF'
+          [client]
+          host=127.0.0.1
+          port=3307
+          user=project
+          password=ci_app_password
+          EOF
+          chmod 600 "$RUNNER_TEMP/mariadb-client.cnf"
+          set -o pipefail
+          mariadb --defaults-extra-file="$RUNNER_TEMP/mariadb-client.cnf" workbench_native < sql/tutorial.sql 2>&1 | tee evidence/sql_tutorial.log
+
+      - name: Run complete test suite
+        run: |
+          set -o pipefail
+          python -m pytest -v 2>&1 | tee evidence/tests.log
+
+      - name: Prepare query-plan example
+        run: |
+          python -m app.cli --implementation native demo 2>&1 | tee evidence/native_demo.log
+          python -m benchmarks.query_plan_diagnostics alice 2>&1 | tee evidence/query_plan_diagnostics.log
+
+      - name: Run timed benchmarks sequentially
+        run: |
+          set -o pipefail
+          python -m benchmarks.uuid_benchmark 2>&1 | tee evidence/uuid_benchmark.log
+          python -m benchmarks.set_operations_benchmark 2>&1 | tee evidence/set_operations_benchmark.log
+          python -m benchmarks.returning_benchmark 2>&1 | tee evidence/returning_benchmark.log
+          python -m benchmarks.application_comparison 2>&1 | tee evidence/application_comparison.log
+
+      - name: Upload reproducibility evidence
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: mariadb-workbench-evidence-${{ github.sha }}
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 90
