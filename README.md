@@ -344,6 +344,7 @@ app/
 
 benchmarks/
 ├── application_comparison.py
+├── concurrent_application_benchmark.py
 ├── query_plan_diagnostics.py
 ├── returning_benchmark.py
 ├── set_operation_strategies.py
@@ -365,23 +366,18 @@ replication/
 tests/
 ├── test_backend_parity.py
 ├── test_concurrency.py
+├── test_concurrent_application_benchmark.py
 ├── test_database.py
 ├── test_failure_modes.py
 ├── test_query_plan_diagnostics.py
+├── test_replication_credentials.py
 ├── test_set_operation_semantics.py
 └── test_set_operations_validation.py
-
-benchmarks/
-└── concurrent_application_benchmark.py
 
 scripts/
 ├── capture_results.ps1
 ├── replication_demo.py
 └── setup_demo.py
-
-tests/
-├── test_concurrent_application_benchmark.py
-└── test_replication_credentials.py
 
 .github/
 └── workflows/
@@ -917,7 +913,7 @@ collected 73 items
 
 The run included backend-parity, concurrency, database-feature, failure-mode, query-plan, set-operation-semantics, and identifier-validation tests. The standalone SQL walkthrough completed and its output is archived in `results/20261208-local02/sql_walkthrough.txt`. Four timed benchmark programs (`uuid_benchmark`, `set_operations_benchmark`, `returning_benchmark`, and `application_comparison`) and the query-plan diagnostic have separate logs in the same directory.
 
-This archived capture predates the expanded capture inventory. It contains the files listed above; it does not contain a side-by-side tutorial log, the later two benchmark logs, or the concurrent application benchmark. The current capture procedure records both SQL tutorials and all seven timed benchmarks in a new run directory.
+This archived capture predates the expanded capture inventory. It contains the files listed above; it does not contain a side-by-side tutorial log, the later two benchmark logs, or the concurrent application benchmark. The current capture procedure records both SQL tutorials, the six feature-specific timed benchmarks, and the concurrent application benchmark in a new run directory.
 
 Correctness checks are also performed in the benchmarks. Benchmark data is prepared outside the timed sections, and the implementations' results are checked for parity so that a faster result is not accepted at the expense of incorrect behaviour.
 
@@ -950,7 +946,7 @@ The setup script starts the included Compose service, initializes both schemas, 
 
 ## 9. Benchmark Methodology
 
-The project includes seven timed benchmark programs, one read-only query-plan diagnostic, and an isolated two-node replication experiment:
+The project includes six feature-specific timed benchmark programs plus one concurrent application benchmark (seven timed programs in total), one read-only query-plan diagnostic, and an isolated two-node replication experiment:
 
 | Benchmark | Main question |
 |---|---|
@@ -993,7 +989,7 @@ On Windows PowerShell, from the repository root, run:
 .\scripts\capture_results.ps1
 ```
 
-Run the capture after committing and pushing the source changes. The script requires a clean working tree, records the source commit and host/database environment, and creates a new `results/<run-id>/` directory. Its setup step remains interactive and asks before recreating the `alice` demonstration principal in both application databases. It then records both SQL tutorial outputs, the complete pytest output, all seven timed benchmark outputs, the concurrency benchmark JSON report, the query-plan diagnostic, and the two-node UUID replication experiment. The setup prompt and its output remain visible in the terminal.
+Run the capture after committing and pushing the source changes. The script requires a clean working tree, records the source commit and host/database environment, and creates a new `results/<run-id>/` directory. Its setup step remains interactive and asks before recreating the `alice` demonstration principal in both application databases. It then records both SQL tutorial outputs, the complete pytest output, all seven timed benchmark outputs (six feature-specific benchmarks plus the concurrent application benchmark), the concurrency benchmark JSON report, the query-plan diagnostic, and the two-node UUID replication experiment. The setup prompt and its output remain visible in the terminal.
 
 Use a unique run ID for each capture. The script refuses to reuse an existing run directory and writes `CAPTURE_COMPLETE.txt` only after every command succeeds. New local capture directories are ignored by Git; the checked-in historical runs remain part of the repository. This keeps generated measurements separate from the source commit whose SHA is recorded in the capture. Do not combine output files from different runs.
 
@@ -1013,7 +1009,7 @@ python -m benchmarks.query_plan_diagnostics alice
 python scripts/replication_demo.py
 ```
 
-The first seven commands run the timed benchmarks. The query-plan command is a read-only diagnostic. The replication command starts an isolated two-node MariaDB lab on ports 3310 and 3311; it does not use the application database volume. Each benchmark prepares and cleans up its own data. Run the timed programs sequentially rather than concurrently because simultaneous runs compete for the same MariaDB server and can affect timings.
+The first six commands run the feature-specific timed benchmarks; the seventh runs the concurrent application benchmark. The query-plan command is a read-only diagnostic. The replication command starts an isolated two-node MariaDB lab on ports 3310 and 3311; it does not use the application database volume. Each benchmark prepares and cleans up its own data. Run the timed programs sequentially rather than concurrently because simultaneous runs compete for the same MariaDB server and can affect timings.
 
 The current set-operation benchmark compares the conventional backend with the active native backend, which imports `set_operations_optimized.py`. It does not execute the earlier native helper. The results in this README are from the captured active implementation; older helper measurements are not mixed into the current-run tables.
 

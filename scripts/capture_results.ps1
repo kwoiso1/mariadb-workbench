@@ -45,30 +45,51 @@ function Invoke-Captured {
     )
 
     $LogPath = Join-Path $RunDirectory "$Name.txt"
+    $StdOutPath = Join-Path $RunDirectory ".$Name.stdout.tmp"
+    $StdErrPath = Join-Path $RunDirectory ".$Name.stderr.tmp"
 
     Write-Host "`n--- $Name ---"
 
-    # Prevent an earlier native command's exit code from being reused.
+    # Windows PowerShell 5.1 turns native stderr into ErrorRecord objects.
+    # With $ErrorActionPreference = 'Stop', merging stderr using 2>&1 can
+    # terminate a successful Docker command. Redirect each native stream
+    # directly to a file, then combine the files into the durable run log.
     $global:LASTEXITCODE = 0
 
-    # Capture stdout and stderr in the log without piping native stderr
-    # through Tee-Object (which produces NativeCommandError records in PS 5.1).
-    & $Command *> $LogPath
+    try {
+        & $Command 1> $StdOutPath 2> $StdErrPath
+        $ExitCode = $global:LASTEXITCODE
 
-    # Read the native exit code immediately, before running another command.
-    $ExitCode = $global:LASTEXITCODE
+        $LogLines = @()
+        if (Test-Path -LiteralPath $StdOutPath) {
+            $LogLines += @(Get-Content -LiteralPath $StdOutPath)
+        }
+        if (Test-Path -LiteralPath $StdErrPath) {
+            $LogLines += @(Get-Content -LiteralPath $StdErrPath)
+        }
 
-    if (Test-Path -LiteralPath $LogPath) {
-        Get-Content -LiteralPath $LogPath | ForEach-Object {
-            Write-Host $_
+        if ($LogLines.Count -gt 0) {
+            $LogLines | Set-Content -LiteralPath $LogPath -Encoding UTF8
+            foreach ($Line in $LogLines) {
+                Write-Host $Line
+            }
+        }
+        else {
+            Set-Content -LiteralPath $LogPath -Value "" -Encoding UTF8
+        }
+
+        if ($ExitCode -ne 0) {
+            throw "$Name failed with exit code $ExitCode. See $LogPath"
         }
     }
-
-    if ($ExitCode -ne 0) {
-        throw "$Name failed with exit code $ExitCode. See $LogPath"
+    finally {
+        foreach ($TemporaryPath in @($StdOutPath, $StdErrPath)) {
+            if (Test-Path -LiteralPath $TemporaryPath) {
+                Remove-Item -LiteralPath $TemporaryPath -Force
+            }
+        }
     }
 }
-
 try {
     New-Item -ItemType Directory -Path $RunDirectory | Out-Null
     $Commit = (git rev-parse HEAD 2>&1 | Out-String).Trim()
@@ -151,14 +172,7 @@ SHOW VARIABLES WHERE Variable_name IN (
 '@ | Set-Content -LiteralPath $MariaDbSqlPath -Encoding ASCII
 
     Invoke-Captured "copy_mariadb_environment_sql" {
-        $copyOutput = & docker compose cp $MariaDbSqlPath db:/tmp/mariadb-environment.sql 2>&1
-        $copyExitCode = $LASTEXITCODE
-
-        $copyOutput | ForEach-Object { Write-Host $_ }
-
-        if ($copyExitCode -ne 0) {
-            throw "Failed to copy MariaDB environment SQL into the container (exit code: $copyExitCode)."
-        }
+        docker compose cp $MariaDbSqlPath db:/tmp/mariadb-environment.sql
     }
 
     Invoke-Captured "mariadb_environment_query" {
