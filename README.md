@@ -1,4 +1,4 @@
-A Python/MariaDB project for Area 1, **“SQL that saves you work”**, of the MariaDB Student Database Project(September 2026).
+A project for area 1, "SQL that saves you work" for the MariaDB student database projects, 2026-09.
 
 Project brief: https://mariadb.org/bachelor_hackathon_2026-09/
 # MariaDB Workbench: Permission Management and Reconciliation
