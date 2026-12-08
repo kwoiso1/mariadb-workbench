@@ -52,6 +52,8 @@ jobs:
           DB_PORT=3307
           DB_USER=project
           DB_PASSWORD=ci_app_password
+          REPLICATION_USER=replication_demo
+          REPLICATION_PASSWORD=ci_replication_password
           EOF
 
       - name: Initialize application databases
@@ -183,6 +185,7 @@ jobs:
           python -m benchmarks.application_comparison 2>&1 | tee evidence/application_comparison.log
           python -m benchmarks.set_operation_strategies 2>&1 | tee evidence/set_operation_strategies.log
           python -m benchmarks.uuid_version_benchmark 2>&1 | tee evidence/uuid_version_benchmark.log
+          python -m benchmarks.concurrent_application_benchmark --json-output evidence/concurrent_application_benchmark.json 2>&1 | tee evidence/concurrent_application_benchmark.log
 
       - name: Upload reproducibility evidence
         if: always()

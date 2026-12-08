@@ -47,6 +47,8 @@ jobs:
           DB_PORT=3307
           DB_USER=project
           DB_PASSWORD=ci_app_password
+          REPLICATION_USER=replication_demo
+          REPLICATION_PASSWORD=ci_replication_password
           EOF
 
       - name: Initialize conventional and native databases

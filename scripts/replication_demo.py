@@ -10,7 +10,6 @@ import subprocess
 import time
 from pathlib import Path
 
-import pymysql
 
 ROOT = Path(__file__).resolve().parents[1]
 COMPOSE_FILE = ROOT / "replication" / "compose.yaml"
@@ -18,7 +17,6 @@ PROJECT = "mariadb-workbench-uuid-replication"
 PRIMARY_PORT = 3310
 REPLICA_PORT = 3311
 REPLICATION_USER = "replication_demo"
-REPLICATION_PASSWORD = "local-replication-demo-only"
 
 
 def read_env(path):
@@ -32,6 +30,12 @@ def read_env(path):
             values[key.strip()] = value.strip().strip('"').strip("'")
     if not values.get("MARIADB_ROOT_PASSWORD"):
         raise RuntimeError(".env must define MARIADB_ROOT_PASSWORD")
+    replication_password = values.get("REPLICATION_PASSWORD", "")
+    if not replication_password or replication_password == "change_me_replication":
+        raise RuntimeError(".env must define a non-placeholder REPLICATION_PASSWORD")
+    replication_user = values.get("REPLICATION_USER", REPLICATION_USER)
+    if not re.fullmatch(r"[A-Za-z0-9_]{1,32}", replication_user):
+        raise RuntimeError("REPLICATION_USER must contain 1 to 32 letters, digits, or underscores")
     return values
 
 
@@ -44,6 +48,8 @@ def compose(*args):
 
 
 def connect(port, password, timeout=3):
+    import pymysql
+
     return pymysql.connect(
         host="127.0.0.1",
         port=port,
@@ -105,7 +111,7 @@ def wait_for_replicated_row(connection, label, timeout=45):
     raise RuntimeError("Timed out waiting for the UUID row on the replica")
 
 
-def run_demo(root_password):
+def run_demo(root_password, replication_password, replication_user=REPLICATION_USER):
     print("Starting isolated MariaDB primary and replica containers...")
     compose("down", "--volumes", "--remove-orphans")
     compose("up", "-d")
@@ -115,12 +121,12 @@ def run_demo(root_password):
     try:
         with primary.cursor() as cursor:
             cursor.execute(
-                f"CREATE USER '{REPLICATION_USER}'@'%%' "
+                f"CREATE USER '{replication_user}'@'%' "
                 "IDENTIFIED BY %s",
-                (REPLICATION_PASSWORD,),
+                (replication_password,),
             )
             cursor.execute(
-                f"GRANT REPLICATION SLAVE ON *.* TO '{REPLICATION_USER}'@'%'"
+                f"GRANT REPLICATION SLAVE ON *.* TO '{replication_user}'@'%'"
             )
             cursor.execute("RESET MASTER")
 
@@ -128,9 +134,10 @@ def run_demo(root_password):
             cursor.execute(
                 "CHANGE MASTER TO "
                 "MASTER_HOST='primary', MASTER_PORT=3306, "
-                f"MASTER_USER='{REPLICATION_USER}', "
-                f"MASTER_PASSWORD='{REPLICATION_PASSWORD}', "
-                "MASTER_USE_GTID=slave_pos"
+                f"MASTER_USER='{replication_user}', "
+                "MASTER_PASSWORD=%s, "
+                "MASTER_USE_GTID=slave_pos",
+                (replication_password,)
             )
             cursor.execute("START SLAVE")
         status = wait_for_replica(replica)
@@ -259,7 +266,11 @@ def main():
         print("Replication demo containers and volumes removed.")
         return
     values = read_env(ROOT / ".env")
-    run_demo(values["MARIADB_ROOT_PASSWORD"])
+    run_demo(
+        values["MARIADB_ROOT_PASSWORD"],
+        values["REPLICATION_PASSWORD"],
+        values.get("REPLICATION_USER", REPLICATION_USER),
+    )
 
 
 if __name__ == "__main__":

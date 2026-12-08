@@ -4,14 +4,25 @@ param(
     [string]$RunId = (Get-Date -Format "yyyyMMdd-HHmmss")
 )
 
-$ErrorActionPreference = "Continue"
+$ErrorActionPreference = "Stop"
 
 $RepositoryRoot = Split-Path -Parent $PSScriptRoot
 $ResultsRoot = Join-Path $RepositoryRoot "results"
 $RunDirectory = Join-Path $ResultsRoot $RunId
 $MariaDbSqlPath = Join-Path $env:TEMP ("mariadb-environment-" + [guid]::NewGuid().ToString("N") + ".sql")
 
-New-Item -ItemType Directory -Force -Path $RunDirectory | Out-Null
+if (Test-Path -LiteralPath $RunDirectory) {
+    throw "Run directory already exists: $RunDirectory. Choose a new -RunId."
+}
+
+$GitStatus = (git -C $RepositoryRoot status --porcelain 2>&1 | Out-String).Trim()
+if ($LASTEXITCODE -ne 0) {
+    throw "Unable to inspect Git working-tree state."
+}
+if ($GitStatus) {
+    throw "Capture requires a clean working tree so the recorded commit identifies the captured source. Commit or stash changes first."
+}
+
 Push-Location $RepositoryRoot
 
 function Add-EnvironmentSection {
@@ -59,6 +70,7 @@ function Invoke-Captured {
 }
 
 try {
+    New-Item -ItemType Directory -Path $RunDirectory | Out-Null
     $Commit = (git rev-parse HEAD 2>&1 | Out-String).Trim()
     $GitStatus = (git status --short 2>&1 | Out-String).Trim()
 
@@ -67,7 +79,7 @@ try {
         "Captured at (local): $(Get-Date -Format o)"
         "Commit: $Commit"
         "Git status --short:"
-        $(if ($GitStatus) { $GitStatus } else { "(clean working tree)" })
+        "(clean working tree)"
     ) | Set-Content -Path (Join-Path $RunDirectory "environment.txt")
 
     Write-Host "`n--- setup_demo ---"
@@ -103,23 +115,21 @@ try {
             Out-String).Trim()
     )
 
-    Add-EnvironmentSection "Python" (
-        (python --version 2>&1 | Out-String).Trim()
-    )
+    Invoke-Captured "python_version" { python --version }
+    Invoke-Captured "python_packages" { python -m pip freeze }
+    Invoke-Captured "docker_version" { docker version }
+    Invoke-Captured "docker_compose_version" { docker compose version }
+    Invoke-Captured "docker_daemon_resources" {
+        docker info --format '{{.OperatingSystem}}; CPUs={{.NCPU}}; MemoryBytes={{.MemTotal}}'
+    }
 
-    Add-EnvironmentSection "Python packages" (
-        (python -m pip freeze 2>&1 | Out-String).Trim()
-    )
-
+    Add-EnvironmentSection "Python" (Get-Content -LiteralPath (Join-Path $RunDirectory "python_version.txt") -Raw)
+    Add-EnvironmentSection "Python packages" (Get-Content -LiteralPath (Join-Path $RunDirectory "python_packages.txt") -Raw)
     Add-EnvironmentSection "Docker versions" (
-        (docker version 2>&1 | Out-String).Trim() + "`r`n" +
-        (docker compose version 2>&1 | Out-String).Trim()
+        (Get-Content -LiteralPath (Join-Path $RunDirectory "docker_version.txt") -Raw) + "`r`n" +
+        (Get-Content -LiteralPath (Join-Path $RunDirectory "docker_compose_version.txt") -Raw)
     )
-
-    Add-EnvironmentSection "Docker daemon resources" (
-        (docker info --format '{{.OperatingSystem}}; CPUs={{.NCPU}}; MemoryBytes={{.MemTotal}}' 2>&1 |
-            Out-String).Trim()
-    )
+    Add-EnvironmentSection "Docker daemon resources" (Get-Content -LiteralPath (Join-Path $RunDirectory "docker_daemon_resources.txt") -Raw)
 
     # Write SQL to a file instead of embedding it in nested shell quotes.
     @'
@@ -197,6 +207,10 @@ SHOW VARIABLES WHERE Variable_name IN (
         python -m benchmarks.uuid_version_benchmark
     }
 
+    Invoke-Captured "concurrent_application_benchmark" {
+        python -m benchmarks.concurrent_application_benchmark --json-output (Join-Path $RunDirectory "concurrent_application_benchmark.json")
+    }
+
     Invoke-Captured "uuid_replication_demo" {
         python scripts/replication_demo.py
     }
@@ -207,15 +221,14 @@ SHOW VARIABLES WHERE Variable_name IN (
 
     @(
         "Capture completed successfully."
-        "Review every .txt file in this directory before committing it."
-        "The setup_demo output confirms whether the demo ran."
+        "Capture source commit: $Commit"
         "Benchmark logs contain measurements from this run."
         "The UUID replication log records the isolated primary/replica experiment."
         "Commit SHA recorded in environment.txt: $Commit"
     ) | Set-Content -Path (Join-Path $RunDirectory "CAPTURE_COMPLETE.txt")
 
     Write-Host "`nCapture completed: $RunDirectory"
-    Write-Host "Review the logs before committing results/$RunId/."
+    Write-Host "Local capture output is ignored by Git; the source commit remains unchanged."
 }
 finally {
     if (Test-Path -LiteralPath $MariaDbSqlPath) {

@@ -117,8 +117,6 @@ These are observed settings from the captured container, not custom benchmark tu
 
 The native implementation depends on MariaDB-specific functionality. It is not intended to be a database-independent replacement for the conventional implementation.
 
-The native implementation depends on MariaDB-specific functionality. It is not intended to be a database-independent replacement for the conventional implementation.
-
 ---
 
 ##  3. Installation and Setup
@@ -176,6 +174,8 @@ Edit `.env` and replace the example passwords with local credentials.
 | `DB_PORT` | Published MariaDB port |
 | `DB_USER` | Database user used by Python |
 | `DB_PASSWORD` | Application connection password |
+| `REPLICATION_USER` | User created in the isolated primary/replica demonstration |
+| `REPLICATION_PASSWORD` | Password for that replication user; required by `scripts/replication_demo.py` |
 
 **Important:** Set `DB_PASSWORD` and `MARIADB_PASSWORD` to the same value. The application uses `DB_PASSWORD` (falling back to `MARIADB_PASSWORD`), while `tests/test_database.py` reads `MARIADB_PASSWORD` directly.
 
@@ -203,7 +203,7 @@ The script performs the local Docker Compose workflow in this order:
 4. Grants the `project` account privileges limited to those two application databases. It does not grant global privileges or use the root account for application operations.
 5. Runs the existing CLI demonstration against both implementations, preserving the conventional/native comparison.
 
-The script does not print passwords. It requires `MARIADB_ROOT_PASSWORD`, `MARIADB_PASSWORD`, and matching `DB_PASSWORD` values in `.env`, with `DB_USER=project`, `DB_HOST=127.0.0.1`, and `DB_PORT=3307`. It uses only the project's existing dependencies.
+The script does not print passwords. It requires `MARIADB_ROOT_PASSWORD`, `MARIADB_PASSWORD`, and matching `DB_PASSWORD` values in `.env`, with `DB_USER=project`, `DB_HOST=127.0.0.1`, and `DB_PORT=3307`. The separate replication demonstration also requires `REPLICATION_PASSWORD` (and uses `REPLICATION_USER`, defaulting to `replication_demo`). It uses only the project's existing dependencies.
 
 **Important:** The demonstration deletes and recreates the principal named `alice` in each application database. It leaves other principals untouched. The script asks for confirmation before doing this. Use `python scripts/setup_demo.py --yes` only when you have checked that replacing the two demo principals is acceptable.
 
@@ -371,19 +371,26 @@ tests/
 ├── test_set_operation_semantics.py
 └── test_set_operations_validation.py
 
+benchmarks/
+└── concurrent_application_benchmark.py
+
 scripts/
 ├── capture_results.ps1
 ├── replication_demo.py
 └── setup_demo.py
+
+tests/
+├── test_concurrent_application_benchmark.py
+└── test_replication_credentials.py
 
 .github/
 └── workflows/
     ├── evidence.yml
     └── tests.yml
 
-CONTRIBUTING.md
 results/
-└── README.md
+├── 20261208-local01/
+└── 20261208-local02/
 ```
 
 ### Architecture at a glance
@@ -403,7 +410,7 @@ flowchart TB
     NDB --> MariaDB
     Tests[pytest suite] --> Conventional
     Tests --> Native
-    Benchmarks[Six timed benchmark programs] --> Conventional
+    Benchmarks[Seven timed benchmark programs] --> Conventional
     Benchmarks --> Native
     SQL[Native and side-by-side SQL tutorials] --> MariaDB
     Replication[Two-node UUID replication lab] --> MariaDB
@@ -868,7 +875,7 @@ Additional tests validate dynamic SQL identifiers, confirm duplicate-elimination
 
 The query-plan test runs all three diagnostic statements against MariaDB in CI and checks that each returns a plan. The failure-mode suite installs a temporary InnoDB trigger that rejects one permission during reconciliation. It verifies that the preceding deletion/insertion work is rolled back, the previously effective permission set remains intact, and no reconciliation audit event is committed. The desired-permission update is a separate, earlier transaction and remains committed; this leaves a visible desired/effective difference that can be reconciled after the database-side failure is corrected. The experiment runs against both backends. The database feature tests also check that the native default produces a UUID v4 value, that `UUID_v7()` returns a version-7 value, and that schema constraints reject invalid data.
 
-Use the pytest summary from the current checkout for the authoritative test count.
+The suite contains 80 tests: the 73 tests represented in the 8 December archived run plus seven tests covering replication credential loading and concurrent benchmark correctness, cleanup, and validation.
 
 Run the parity suite independently with:
 
@@ -892,7 +899,7 @@ Push and pull-request runs are associated with the exact commit shown in the Git
 
 #### Archived test and benchmark evidence
 
-The manually dispatched `.github/workflows/evidence.yml` workflow produces one inspectable artifact for the exact commit on which it runs. It records the commit SHA, runner/OS details, CPU and memory information, Python and package versions, MariaDB version and selected server variables; executes both SQL tutorials and the full test suite; runs the query-plan diagnostic, the six timed benchmark programs, and the two-node UUID replication lab; then uploads the logs as a GitHub Actions artifact. The artifact name includes the commit SHA so the evidence is associated with its source revision.
+The manually dispatched `.github/workflows/evidence.yml` workflow checks out the selected commit and produces an inspectable artifact named `mariadb-workbench-evidence-<commit-sha>`. It records the commit SHA, runner/OS details, CPU and memory information, Python and package versions, MariaDB version and selected server variables; executes both SQL tutorials and the full test suite; runs the query-plan diagnostic, all seven timed benchmark programs, and the two-node UUID replication lab; then uploads the logs and the concurrency benchmark JSON report as a GitHub Actions artifact.
 
 
 ### Captured local verification — 8 December 2026
@@ -908,9 +915,9 @@ collected 73 items
 73 passed in 12.39s
 ```
 
-The run included backend-parity, concurrency, database-feature, failure-mode, query-plan, set-operation-semantics, and identifier-validation tests. The standalone SQL walkthrough also completed and its output is archived in `results/20261208-local02/sql_walkthrough.txt`. The four timed benchmark programs and query-plan diagnostic have separate complete logs in the same directory.
+The run included backend-parity, concurrency, database-feature, failure-mode, query-plan, set-operation-semantics, and identifier-validation tests. The standalone SQL walkthrough completed and its output is archived in `results/20261208-local02/sql_walkthrough.txt`. Four timed benchmark programs (`uuid_benchmark`, `set_operations_benchmark`, `returning_benchmark`, and `application_comparison`) and the query-plan diagnostic have separate logs in the same directory.
 
-The capture records the source `HEAD`, working-tree file state, host configuration, MariaDB settings, and output for each measured command in `results/20261208-local02/`. The `CAPTURE_COMPLETE.txt` marker is written after the setup, SQL walkthrough, test suite, four timed benchmark programs, and query-plan diagnostic finish successfully. These local measurements are presented separately from the commit-linked GitHub Actions evidence artifact.
+This archived capture predates the expanded capture inventory. It contains the files listed above; it does not contain a side-by-side tutorial log, the later two benchmark logs, or the concurrent application benchmark. The current capture procedure records both SQL tutorials and all seven timed benchmarks in a new run directory.
 
 Correctness checks are also performed in the benchmarks. Benchmark data is prepared outside the timed sections, and the implementations' results are checked for parity so that a faster result is not accepted at the expense of incorrect behaviour.
 
@@ -943,7 +950,7 @@ The setup script starts the included Compose service, initializes both schemas, 
 
 ## 9. Benchmark Methodology
 
-The project includes six timed benchmark programs, one read-only query-plan diagnostic, and an isolated two-node replication experiment:
+The project includes seven timed benchmark programs, one read-only query-plan diagnostic, and an isolated two-node replication experiment:
 
 | Benchmark | Main question |
 |---|---|
@@ -953,6 +960,7 @@ The project includes six timed benchmark programs, one read-only query-plan diag
 | `set_operations_benchmark.py` | How do the complete conventional and native application operations behave across dataset sizes and overlap patterns? |
 | `set_operation_strategies.py` | How do Python sets, one grouped `UNION ALL` query, and separate `EXCEPT`/`INTERSECT` queries compare on identical input data? |
 | `uuid_version_benchmark.py` | How do database-generated UUIDv4 and UUIDv7 values compare for insert latency and insertion-order locality? |
+| `concurrent_application_benchmark.py` | How do complete conventional and native application operations behave with 1, 2, 4, 8, and 16 concurrent workers? |
 | `query_plan_diagnostics.py` | What access paths and estimated intermediate operations does MariaDB report for the active native comparison queries? |
 
 ### 9.1 Measurement Approach
@@ -973,6 +981,8 @@ The timing boundaries differ by benchmark:
 - **Application comparison:** connection setup, SQL execution, fetching, Python processing, and commit are included. State restoration and correctness verification are excluded.
 - **Set operations:** connection setup, query execution, fetching, Python processing, and commit are included. Dataset preparation and state restoration are excluded.
 
+The concurrent application benchmark measures a complete application operation consisting of `set_desired_permissions`, `reconcile`, and `show_permissions`. It tests two scenarios: one principal per worker, and one shared principal for all workers. In the shared-principal scenario, each worker repeatedly applies its own permission set, creating competing updates to the same locked principal. Each scenario runs at 1, 2, 4, 8, and 16 workers, with a warmup operation per worker and three measured rounds of five operations per worker by default. Conventional/native execution order alternates between cases. Principal creation, warmup, final convergence checks, and deletion are outside timed intervals. Throughput is calculated from total completed operations divided by the summed measured-round duration; latency statistics are calculated from individual operation durations. The benchmark reports errors, counts transient desired/effective mismatches observed during shared-principal contention, and verifies that final desired and effective permissions converge in both databases. It writes JSON as well as readable console output and removes its benchmark principals in a `finally` cleanup path.
+
 The benchmarks run in a single development environment. They are intended as controlled comparisons of these implementations, not as a general performance evaluation of MariaDB.
 
 ### 9.3 Capturing a reproducibility record
@@ -983,9 +993,9 @@ On Windows PowerShell, from the repository root, run:
 .\scripts\capture_results.ps1
 ```
 
-The setup step runs interactively and asks before recreating the `alice` demonstration principal in both application databases. The script then records the working-tree state, Windows build, CPU, RAM, storage-device details, Python package versions, Docker information, MariaDB `VERSION()`, selected server variables, both SQL tutorial outputs, complete pytest output, six timed benchmark outputs, the query-plan diagnostic, and the two-node UUID replication experiment. Each run is stored in a separate `results/<run-id>/` directory.
+Run the capture after committing and pushing the source changes. The script requires a clean working tree, records the source commit and host/database environment, and creates a new `results/<run-id>/` directory. Its setup step remains interactive and asks before recreating the `alice` demonstration principal in both application databases. It then records both SQL tutorial outputs, the complete pytest output, all seven timed benchmark outputs, the concurrency benchmark JSON report, the query-plan diagnostic, and the two-node UUID replication experiment. The setup prompt and its output remain visible in the terminal.
 
-Use a new run ID for each attempt. Review `CAPTURE_COMPLETE.txt` and every substantive output log before committing a run. Do not combine output files from different runs. A run with a failed command is not complete evidence. The setup command is interactive; its console transcript may not be present in the result directory, so the completion marker and checked exit status should be considered alongside the other logs.
+Use a unique run ID for each capture. The script refuses to reuse an existing run directory and writes `CAPTURE_COMPLETE.txt` only after every command succeeds. New local capture directories are ignored by Git; the checked-in historical runs remain part of the repository. This keeps generated measurements separate from the source commit whose SHA is recorded in the capture. Do not combine output files from different runs.
 
 ### 9.4 Reproducing the benchmark runs
 
@@ -998,11 +1008,12 @@ python -m benchmarks.returning_benchmark
 python -m benchmarks.application_comparison
 python -m benchmarks.set_operation_strategies
 python -m benchmarks.uuid_version_benchmark
+python -m benchmarks.concurrent_application_benchmark --json-output results/concurrent_application_benchmark.json
 python -m benchmarks.query_plan_diagnostics alice
 python scripts/replication_demo.py
 ```
 
-The first six commands run the timed benchmarks. The query-plan command is a read-only diagnostic. The replication command starts an isolated two-node MariaDB lab on ports 3310 and 3311; it does not use the application database volume. Each benchmark prepares and cleans up its own data. Run the timed programs sequentially rather than concurrently because simultaneous runs compete for the same MariaDB server and can affect timings.
+The first seven commands run the timed benchmarks. The query-plan command is a read-only diagnostic. The replication command starts an isolated two-node MariaDB lab on ports 3310 and 3311; it does not use the application database volume. Each benchmark prepares and cleans up its own data. Run the timed programs sequentially rather than concurrently because simultaneous runs compete for the same MariaDB server and can affect timings.
 
 The current set-operation benchmark compares the conventional backend with the active native backend, which imports `set_operations_optimized.py`. It does not execute the earlier native helper. The results in this README are from the captured active implementation; older helper measurements are not mixed into the current-run tables.
 
@@ -1034,7 +1045,7 @@ These are optimizer estimates for the small `alice` demonstration dataset, not m
 
 ## 10. Benchmark Results
 
-The following measurements come from the single captured run `20261208-local02` on 8 December 2026. The complete raw output for every benchmark is archived under [`results/20261208-local02/`](results/20261208-local02/).
+The following measurements come from the single captured run `20261208-local02` on 8 December 2026. The archived raw output for the measurements shown here is stored under [`results/20261208-local02/`](results/20261208-local02/). The capture inventory is documented in this README; each run directory contains the outputs generated by that capture version.
 
 A positive paired native improvement means the native implementation was faster; a negative value means the conventional implementation was faster. Paired improvement is calculated from corresponding trials and summarized separately from the two implementations' marginal medians. Therefore, it will not necessarily equal the percentage obtained by dividing the displayed medians.
 
@@ -1157,7 +1168,7 @@ The most useful implementation depends on where the data resides, the amount of 
 
 ### 12.1 Reading the benchmark results
 
-The 8 December measurements were captured on the Windows 11 host and MariaDB 11.8.9 configuration recorded in `results/20261208-local02/environment.txt`. The four benchmark programs in that capture report medians and distribution statistics; paired improvements are calculated from corresponding trials, separately from marginal medians. The measurements include application, driver, fetching, and Python work according to the timing boundaries described in Section 9.
+The 8 December measurements were captured on the Windows 11 host and MariaDB 11.8.9 configuration recorded in `results/20261208-local02/environment.txt`. The four timed benchmark programs in that historical capture report medians and distribution statistics; paired improvements are calculated from corresponding trials, separately from marginal medians. The measurements include application, driver, fetching, and Python work according to the timing boundaries described in Section 9.
 
 The set-operation results should be read by operation and overlap pattern. Python sets are effective for displaying differences when both collections are already fetched. Database-side reconciliation avoids transferring both collections to Python and is particularly useful for low-overlap and disjoint cases. The strategy benchmark isolates Python sets, grouped `UNION ALL`, and `EXCEPT`/`INTERSECT` on the same MariaDB session so their query shapes can be compared directly.
 
@@ -1189,7 +1200,9 @@ The application stores and reconciles permission state. It does not, by itself, 
 
 ## 13. Team and Contributions
 
-Development and contribution conventions are documented in [`CONTRIBUTING.md`](CONTRIBUTING.md).
+### Contribution and development conventions
+
+Keep conventional and native application behaviour equivalent. Preserve parameterized SQL values, validate dynamic SQL identifiers, and maintain transaction boundaries, rollback behaviour, principal-row locking, and audit consistency. Run the complete test suite against the initialized MariaDB 11.8.9 databases before submitting changes. For SQL syntax changes, execute the affected standalone tutorial. Do not change benchmark timing boundaries merely to improve a result; document methodological changes and keep measurements from different methods separate. Add benchmark measurements to this README only when they come from captured output with the source commit, host, Python version, MariaDB version, and relevant server variables recorded. Pull requests should describe the behaviour changed, MariaDB feature involved, tests run, and compatibility impact. Never commit `.env`, passwords, access tokens, virtual environments, or generated caches.
 
 **WK Team — solo submission**
 
