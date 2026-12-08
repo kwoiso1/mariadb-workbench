@@ -1,5 +1,6 @@
-A Python/MariaDB project for Area 1, **“SQL that saves you work”**, of the MariaDB Student Database Projects (September 2026).
 # MariaDB Workbench: Permission Management and Reconciliation
+
+A Python/MariaDB project for Area 1, **“SQL that saves you work”**, of the MariaDB Student Database Projects (September 2026).
 
 Project brief: https://mariadb.org/bachelor_hackathon_2026-09/
 
@@ -52,6 +53,23 @@ The completed Windows capture below records a successful run against source comm
 | Capture completion | [Completion marker](results/20261208-clean01/CAPTURE_COMPLETE.txt) |
 
 The capture script requires a clean Git working tree and records the committed source revision before running. Accordingly, `20261208-clean01` is a completed clean-checkout verification of commit `6bfe4f5ed87812bed99f8cb00941c9795f81b8d3`; its 80-test result and experiment logs are direct evidence for that revision.
+
+### Captured terminal output
+
+The following is an excerpt from the recorded concurrent application benchmark, not illustrative output. The complete run is available in [`concurrent_application_benchmark.txt`](results/20261208-clean01/concurrent_application_benchmark.txt), with machine-readable results in [`concurrent_application_benchmark.json`](results/20261208-clean01/concurrent_application_benchmark.json).
+
+```text
+independent_principals workers= 1 conventional throughput=     5.79 op/s median=175.989 ms p95=200.399 ms errors=0 correctness=passed parity=True
+independent_principals workers= 1 native       throughput=     5.62 op/s median=179.239 ms p95=199.152 ms errors=0 correctness=passed parity=True
+independent_principals workers=16 conventional throughput=     9.23 op/s median=1693.647 ms p95=2136.111 ms errors=0 correctness=passed parity=True
+independent_principals workers=16 native       throughput=     9.76 op/s median=1602.463 ms p95=1972.862 ms errors=0 correctness=passed parity=True
+shared_principal         workers= 1 conventional throughput=     5.83 op/s median=170.931 ms p95=190.45 ms errors=0 correctness=passed parity=True
+shared_principal         workers= 1 native       throughput=     5.95 op/s median=168.6 ms p95=192.637 ms errors=0 correctness=passed parity=True
+shared_principal         workers=16 conventional throughput=     9.32 op/s median=1622.96 ms p95=2217.398 ms errors=0 correctness=passed parity=True
+shared_principal         workers=16 native       throughput=     9.68 op/s median=1612.983 ms p95=1882.979 ms errors=0 correctness=passed parity=True
+```
+
+The captured test summary is **80 passed in 12.72 seconds**; see the [full pytest log](results/20261208-clean01/pytest.txt). The complete SQL tutorial outputs are preserved as separate capture logs and linked below. The setup script's output was displayed interactively during the capture; the current capture script does not write that interactive output to a standalone `setup_demo.txt` file, so it is not represented here as a saved transcript.
 
 ## 2. Quick start
 
@@ -136,6 +154,30 @@ State-changing operations use transactions. Both backends lock the relevant prin
 The audit table is an application-level history, not a tamper-proof compliance ledger against database users with sufficient privileges. The application stores permission state; it does not itself enforce authorization decisions in external services.
 
 ## 4. Architecture and repository map
+
+The application has one CLI and two interchangeable implementations. Both use the same configuration/database connection layer and operate against separate MariaDB schemas. The conventional backend keeps UUID generation and set comparison in Python; the native backend uses MariaDB UUIDs, set operations, and DML `RETURNING` where appropriate.
+
+```mermaid
+flowchart TB
+    U[User / operator] --> CLI[CLI: app/cli.py]
+    CLI --> CFG["Configuration and DB access<br/>app/config.py · app/db.py"]
+    CFG --> CONV["Conventional backend<br/>app/conventional.py"]
+    CFG --> NAT["MariaDB-native backend<br/>app/native.py"]
+    CONV --> CDB[("MariaDB 11.8.9<br/>workbench_conventional")]
+    NAT --> NDB[("MariaDB 11.8.9<br/>workbench_native")]
+    CONV --- CP["Python UUIDs<br/>CHAR(36) · Python set operations<br/>separate retrieval statements"]
+    NAT --- NP["Native UUID / UUID_v4()<br/>EXCEPT / INTERSECT / UNION ALL<br/>INSERT / DELETE RETURNING"]
+    TUT["Standalone SQL tutorials<br/>sql/walkthrough.sql<br/>sql/comparison_tutorial.sql"] --> NDB
+    TESTS[Tests and CI] -. verify .-> CONV
+    TESTS -. verify .-> NAT
+    BENCH[Benchmarks and query-plan diagnostics] -. compare .-> CONV
+    BENCH -. compare .-> NAT
+    REPL[Isolated UUID replication lab] --> RDB[(Separate primary / replica pair)]
+```
+
+The diagram separates runtime application paths from verification tooling: tests and benchmarks exercise the two backends, while the UUID replication experiment uses its own primary/replica containers rather than the application databases.
+
+### Repository map
 
 The main implementation and verification paths are:
 
@@ -236,6 +278,26 @@ RETURNING principal_id, username;
 
 MariaDB also provides `UUID_v7()` on the project's server baseline. The project keeps UUIDv4 as the application default and separately measures v4/v7 insertion latency and insertion-order locality. UUIDv7's time component makes values sortable by generation time, but also exposes approximate creation time. UUIDv4 avoids that ordering information but is random and not naturally time-ordered.
 
+**Captured SQL output — conventional versus MariaDB-native UUIDs**
+
+The following is actual output from the captured walkthrough on MariaDB 11.8.9.
+
+```text
+1A. Conventional: CHAR(36), identifier supplied by the application
+principal_id                            username
+123e4567-e89b-42d3-a456-426614174000     conventional-alice
+
+1B. MariaDB-native: UUID, UUID_v4() default, no identifier parameter
+principal_id                            username
+4181b45b-1cad-4ccc-b4c6-319ab08bffa1     native-alice
+
+random_uuid_v4                           time_ordered_uuid_v7
+c8473ddd-f849-4cfa-9915-6724799e4891    01a25691-e4fb-723c-a39b-f8f28b0c8d92
+```
+
+*Source: [captured SQL walkthrough](results/20261208-clean01/sql_walkthrough.txt).*
+
+
 In the captured storage experiment, native UUID storage used approximately **28.4% less estimated InnoDB allocation** across the tested parent and child tables than `CHAR(36)`. This is a result for the project's schema and row counts, not a universal storage ratio. The v4/v7 experiment is separate: its insertion-order percentage is a locality indicator, not a page-split counter.
 
 MariaDB documents UUID generation functions as unsafe for statement-based replication because they are non-deterministic. The isolated replication lab demonstrates the warning and verifies that UUIDv4/v7 values generated on the primary are replicated consistently when unsafe statements are logged using `MIXED`/row events. Run it with:
@@ -275,6 +337,29 @@ obsolete = effective - desired
 unchanged = desired & effective
 ```
 
+**Captured SQL output — permission set comparison**
+
+The walkthrough compares the conventional application-side approach with MariaDB-native set operations.
+
+```text
+2B. MariaDB-native: EXCEPT and INTERSECT return set differences in SQL
+
+missing_permission
+documents.write
+users.read
+
+obsolete_permission
+users.delete
+
+unchanged_permission
+documents.read
+```
+
+The output identifies two missing permissions, one obsolete permission, and one unchanged permission.
+
+*Source: [captured SQL walkthrough](results/20261208-clean01/sql_walkthrough.txt).*
+
+
 The active native helper uses `UNION ALL` plus `GROUP BY` to classify membership for the display comparison. During reconciliation it uses `INTERSECT` and `EXCEPT` to identify unchanged and missing values, then applies DML and returns the changed rows.
 
 These approaches are not interchangeable performance wins. Python sets can be faster when both small collections have already been fetched. SQL-side comparison is useful when the data is already in MariaDB and retrieving both complete collections would add transfer and application work.
@@ -288,6 +373,26 @@ References: [MariaDB `EXCEPT`](https://mariadb.com/docs/server/reference/sql-sta
 `INSERT ... RETURNING` returns values from inserted rows. The native backend uses it when creating principals and audit events, so the application receives generated identifiers from the insert statement instead of issuing a separate retrieval query.
 
 `DELETE ... RETURNING` returns values from deleted rows. During native reconciliation, obsolete permissions can be deleted and returned in one statement. The conventional backend first retrieves obsolete rows and then deletes them, retaining the retrieved values in Python.
+
+
+**Captured SQL output — INSERT and DELETE RETURNING**
+
+```text
+3B. MariaDB-native: INSERT ... RETURNING returns affected rows directly
+
+permission_code    granted_at
+reports.read       2026-12-08 16:52:11.666141
+
+4B. MariaDB-native: DELETE ... RETURNING returns the deleted rows
+
+permission_code    granted_at
+reports.read       2026-12-08 16:52:11.666141
+```
+
+The returned rows are available directly from the DML statements, without a separate retrieval query.
+
+*Source: [captured SQL walkthrough](results/20261208-clean01/sql_walkthrough.txt).*
+
 
 A shared helper in `app/features/returning.py` executes the DML statement and fetches its returned rows. The benchmark uses equivalent table definitions with `CHAR(36)` identifiers to isolate the effect of `RETURNING` from UUID storage differences.
 
@@ -358,6 +463,19 @@ Reconciliation successful.
 Audit event: <generated event ID>
 ```
 
+**Actual execution — `python scripts/setup_demo.py`**
+
+The following screenshots show the captured setup demonstration against both application databases. The script initializes the schemas, resets the demonstration principal, and runs the conventional and native reconciliation examples.
+
+![Setup demonstration terminal output, part 1](docs/images/setup-demo-output-1.png)
+
+*Part 1: MariaDB startup, initialization and the first reconciliation demonstration.*
+
+![Setup demonstration terminal output, part 2](docs/images/setup-demo-output-2.png)
+
+*Part 2: The second reconciliation demonstration and successful completion.*
+
+
 Run it with `python -m app.cli --implementation native demo` or replace `native` with `conventional`. It deletes and recreates `alice`; do not run it where that principal's existing data must be preserved.
 
 ## 7. Standalone SQL examples
@@ -379,6 +497,63 @@ mariadb --host 127.0.0.1 --port 3307 --user project --password workbench_native 
 ```
 
 The client prompts for the `project` account password. The temporary tables are removed when the connection closes. The scripts are intended as learning examples; the application itself uses the corresponding implementation in `app/native.py` and `app/features/`.
+
+### Captured results for the tutorials
+
+The clean capture stores the actual MariaDB client output separately for each script:
+
+- [`sql_walkthrough.txt`](results/20261208-clean01/sql_walkthrough.txt) — output from `sql/walkthrough.sql`.
+- [`sql_comparison_tutorial.txt`](results/20261208-clean01/sql_comparison_tutorial.txt) — output from `sql/comparison_tutorial.sql`.
+
+
+#### Comparison tutorial — captured output
+
+The comparison tutorial independently demonstrates the same MariaDB capabilities and their conventional alternatives.
+
+**1. Native UUID generation**
+
+```text
+principal_id                            username
+4c416539-20fa-442c-b0a6-772ba555899e    alice
+```
+
+**2. EXCEPT and INTERSECT**
+
+```text
+Missing permissions:
+documents.write
+users.read
+
+Obsolete permissions:
+users.delete
+
+Unchanged permissions:
+documents.read
+```
+
+**3. INSERT ... RETURNING**
+
+```text
+id    description
+1     Example record
+```
+
+**4. DELETE ... RETURNING**
+
+```text
+id    description
+1     Example record
+
+remaining_rows
+0
+```
+
+The final remaining-row count confirms that the demonstration row was deleted.
+
+*Source: [captured comparison tutorial](results/20261208-clean01/sql_comparison_tutorial.txt).*
+
+
+These are the database's captured results, rather than hand-written expected output. Open either link to inspect the full transcript. The README keeps the complete transcripts in their log files so that the SQL examples remain readable and the full output remains available to evaluators.
 
 ### From tutorial to application
 
