@@ -35,6 +35,48 @@ function Add-EnvironmentSection {
     Add-Content -Path (Join-Path $RunDirectory "environment.txt") -Value $Content
 }
 
+function Invoke-DockerComposeCopy {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Source,
+
+        [Parameter(Mandatory = $true)]
+        [string]$Destination
+    )
+
+    $DockerPath = (Get-Command docker.exe -ErrorAction Stop).Source
+    $StdoutPath = Join-Path $env:TEMP ("docker-out-" + [guid]::NewGuid().ToString("N") + ".txt")
+    $StderrPath = Join-Path $env:TEMP ("docker-err-" + [guid]::NewGuid().ToString("N") + ".txt")
+
+    try {
+        $Arguments = 'compose cp "{0}" "{1}"' -f $Source, $Destination
+
+        $Process = Start-Process `
+            -FilePath $DockerPath `
+            -ArgumentList $Arguments `
+            -RedirectStandardOutput $StdoutPath `
+            -RedirectStandardError $StderrPath `
+            -NoNewWindow `
+            -Wait `
+            -PassThru
+
+        if (Test-Path $StdoutPath) {
+            Get-Content $StdoutPath | Write-Output
+        }
+
+        if (Test-Path $StderrPath) {
+            Get-Content $StderrPath | Write-Output
+        }
+
+        if ($Process.ExitCode -ne 0) {
+            throw "docker compose cp failed with exit code $($Process.ExitCode)."
+        }
+    }
+    finally {
+        Remove-Item $StdoutPath, $StderrPath -Force -ErrorAction SilentlyContinue
+    }
+}
+
 function Invoke-Captured {
     param(
         [Parameter(Mandatory = $true)]
@@ -172,7 +214,9 @@ SHOW VARIABLES WHERE Variable_name IN (
 '@ | Set-Content -LiteralPath $MariaDbSqlPath -Encoding ASCII
 
     Invoke-Captured "copy_mariadb_environment_sql" {
-        docker compose cp $MariaDbSqlPath db:/tmp/mariadb-environment.sql
+        Invoke-DockerComposeCopy `
+            -Source $MariaDbSqlPath `
+            -Destination "db:/tmp/mariadb-environment.sql"
     }
 
     Invoke-Captured "mariadb_environment_query" {
@@ -186,7 +230,9 @@ SHOW VARIABLES WHERE Variable_name IN (
     Add-EnvironmentSection "MariaDB version and selected server variables" $MariaDbOutput.Trim()
 
     Invoke-Captured "copy_sql_walkthrough" {
-        docker compose cp sql/walkthrough.sql db:/tmp/mariadb-workbench-walkthrough.sql
+        Invoke-DockerComposeCopy `
+            -Source "sql/walkthrough.sql" `
+            -Destination "db:/tmp/mariadb-workbench-walkthrough.sql"
     }
 
     Invoke-Captured "sql_walkthrough" {
@@ -194,7 +240,9 @@ SHOW VARIABLES WHERE Variable_name IN (
     }
 
     Invoke-Captured "copy_sql_comparison_tutorial" {
-        docker compose cp sql/comparison_tutorial.sql db:/tmp/mariadb-workbench-comparison-tutorial.sql
+        Invoke-DockerComposeCopy `
+            -Source "sql/comparison_tutorial.sql" `
+            -Destination "db:/tmp/mariadb-workbench-comparison-tutorial.sql"
     }
     Invoke-Captured "sql_comparison_tutorial" {
         docker compose exec -T db sh -lc 'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" workbench_native < /tmp/mariadb-workbench-comparison-tutorial.sql'
