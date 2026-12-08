@@ -1,0 +1,14 @@
+version
+11.8.9-MariaDB-ubu2404
+Variable_name	Value
+binlog_format	MIXED
+character_set_server	utf8mb4
+collation_server	utf8mb4_uca1400_ai_ci
+innodb_buffer_pool_size	134217728
+innodb_flush_log_at_trx_commit	1
+innodb_page_size	16384
+max_connections	151
+performance_schema	OFF
+sql_mode	STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION
+sync_binlog	0
+tx_isolation	REPEATABLE-READ

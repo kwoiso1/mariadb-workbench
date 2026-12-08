@@ -1,0 +1,35 @@
+mariadb_version
+11.8.9-MariaDB-ubu2404
+tutorial_step
+1. Native UUID and UUID_v4() default
+principal_id	username
+ba7399fd-234f-4bf3-8109-6fd5954e8cad	alice
+tutorial_step
+2. EXCEPT and INTERSECT set operations
+result_set
+Missing permissions (desired EXCEPT effective):
+permission_code
+documents.write
+users.read
+result_set
+Obsolete permissions (effective EXCEPT desired):
+permission_code
+users.delete
+result_set
+Unchanged permissions (desired INTERSECT effective):
+permission_code
+documents.read
+tutorial_step
+3. INSERT ... RETURNING
+id	description
+1	Example record
+tutorial_step
+4. DELETE ... RETURNING
+id	description
+1	Example record
+result_set
+The row was deleted; remaining row count should be zero:
+remaining_rows
+0
+status
+Tutorial complete; temporary tables have been dropped.

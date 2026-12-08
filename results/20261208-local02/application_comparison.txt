@@ -1,0 +1,36 @@
+================================================================================
+APPLICATION COMPARISON BENCHMARK
+================================================================================
+Measured rounds: 25
+Warmup rounds:   5
+Principal:       bench_ce898a75e2a2
+
+Timed operations include application connection setup, SQL execution, fetching, Python processing and commit.
+Benchmark setup, state restoration and correctness checks are excluded.
+SQL cursor calls count execute/executemany calls, not network round trips.
+
+================================================================================
+SHOW_PERMISSIONS
+================================================================================
+
+Timing
+  Conventional  median=   51.199 ms  mean=   53.344 ms  stdev=   9.960 ms  IQR=  11.776 ms  min=  43.026 ms  max=  79.082 ms
+  Native        median=   52.231 ms  mean=   56.670 ms  stdev=  17.348 ms  IQR=  10.716 ms  min=  45.058 ms  max= 132.465 ms
+  Native improvement    median=   -3.68%  mean=   -9.04%  stdev=  36.59%  IQR=  20.10%
+
+Application instrumentation
+  conventional  SQL cursor calls=3   rows fetched=6
+  native        SQL cursor calls=2   rows fetched=5
+
+================================================================================
+RECONCILE
+================================================================================
+
+Timing
+  Conventional  median=   62.483 ms  mean=   65.414 ms  stdev=   9.941 ms  IQR=  16.817 ms  min=  55.732 ms  max=  93.625 ms
+  Native        median=   57.935 ms  mean=   62.127 ms  stdev=  13.326 ms  IQR=  10.640 ms  min=  50.635 ms  max= 114.149 ms
+  Native improvement    median=    7.60%  mean=    2.84%  stdev=  25.92%  IQR=  18.08%
+
+Application instrumentation
+  conventional  SQL cursor calls=8   rows fetched=9
+  native        SQL cursor calls=5   rows fetched=6

@@ -1,0 +1,71 @@
+=================================================================
+UUID BENCHMARK
+=================================================================
+Measured rounds: 15
+Warmup rounds: 3
+
+Recreating benchmark tables...
+
+=================================================================
+UUID GENERATION + INSERTION
+=================================================================
+Rows per trial: 1,000
+Connection setup is excluded. DELETE and commits are included.
+
+Generation + insertion
+  Conventional  median=51.405 ms, mean=65.416 ms, stdev=37.716, IQR=20.122, min=35.346, max=163.082
+  Native        median=41.224 ms, mean=48.901 ms, stdev=17.864, IQR=34.436, min=28.684, max=82.968
+  Paired native improvement: median=+18.85%, mean=+12.94%, stdev=37.90%, IQR=28.11%
+
+Preparing identical lookup and storage datasets...
+  Parents: 50,000
+  Children: 150,000
+  Loading conventional database...
+  Loading native database...
+
+=================================================================
+UUID LOOKUP
+=================================================================
+Connection setup is excluded. Fetching is included.
+
+Parent lookup + child lookup
+  Conventional  median=2.389 ms, mean=2.400 ms, stdev=0.092, IQR=0.124, min=2.252, max=2.579
+  Native        median=2.428 ms, mean=2.404 ms, stdev=0.115, IQR=0.127, min=2.186, max=2.614
+  Paired native improvement: median=-1.06%, mean=-0.32%, stdev=6.74%, IQR=13.49%
+
+=================================================================
+UUID JOIN
+=================================================================
+Connection setup is excluded. Fetching is included.
+
+Parent-child join
+  Conventional  median=1.300 ms, mean=1.309 ms, stdev=0.031, IQR=0.051, min=1.253, max=1.359
+  Native        median=1.293 ms, mean=1.338 ms, stdev=0.123, IQR=0.184, min=1.184, max=1.569
+  Paired native improvement: median=+1.60%, mean=-2.34%, stdev=10.31%, IQR=19.87%
+
+=================================================================
+INNODB STORAGE COMPARISON
+=================================================================
+Parents: 50,000
+Children: 150,000
+Values are estimated InnoDB page allocations.
+They are not exact on-disk file sizes.
+
+benchmark_uuid_parent
+  Conventional: clustered=7.06 MB, secondary=6.05 MB, total=13.11 MB
+  Native:       clustered=5.45 MB, secondary=4.45 MB, total=9.91 MB
+  Native allocation reduction: 24.4%
+
+benchmark_uuid_child
+  Conventional: clustered=15.55 MB, secondary=14.58 MB, total=30.12 MB
+  Native:       clustered=12.52 MB, secondary=8.52 MB, total=21.03 MB
+  Native allocation reduction: 30.2%
+
+Combined tables
+  Conventional: 43.23 MB
+  Native:       30.94 MB
+  Native allocation reduction: 28.4%
+
+=================================================================
+UUID BENCHMARK COMPLETE
+=================================================================

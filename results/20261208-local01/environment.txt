@@ -1,0 +1,89 @@
+Run ID: 20261208-local01
+Captured at (local): 2026-12-08T12:19:39.9470028+01:00
+Commit: f92ca1532b9cd5c5e4c6f48993ff9b526f90f3e9
+Git status --short:
+M .env.example
+ M app/cli.py
+ M app/config.py
+ M app/db.py
+ M app/features/returning.py
+ M app/features/set_operations.py
+ M app/initialize.py
+ M benchmarks/application_comparison.py
+ M benchmarks/returning_benchmark.py
+ M benchmarks/set_operations_benchmark.py
+ M benchmarks/uuid_benchmark.py
+ M requirements.txt
+ M sql/conventional/01_schema.sql
+ M sql/native/01_schema.sql
+ M tests/test_backend_parity.py
+?? results/
+?? scripts/capture_results.ps1
+
+=== Windows ===
+Caption        : Microsoft Windows 11 Home
+Version        : 10.0.26300
+BuildNumber    : 26300
+OSArchitecture : 64-bit
+
+=== CPU ===
+Name                      : AMD Ryzen 7 8845HS w/ Radeon 780M Graphics
+NumberOfCores             : 8
+NumberOfLogicalProcessors : 16
+MaxClockSpeed             : 3801
+
+=== Memory and system ===
+Manufacturer        : ASUSTeK COMPUTER INC.
+Model               : ASUS Vivobook S 15 M5506UA_M5506UA
+TotalPhysicalMemory : 16386068480
+
+=== Storage devices ===
+Model                   MediaType                      Size InterfaceType
+-----                   ---------                      ---- -------------
+MTFDKBA1T0QFM-1BD1AABGB Fixed hard disk media 1024203640320 SCSI
+
+=== Python ===
+Python 3.13.3
+
+=== Python packages ===
+colorama==0.4.6
+iniconfig==2.3.1
+packaging==26.4
+pluggy==1.7.0
+Pygments==2.21.0
+PyMySQL==1.2.4
+pytest==9.2.0
+python-dotenv==1.2.4
+
+=== Docker versions ===
+Client:
+ Version:           29.8.0
+ API version:       1.56
+ Go version:        go1.26.8
+ Git commit:        88096ef
+ Built:             Thu Sep  3 21:53:38 2026
+ OS/Arch:           windows/amd64
+ Context:           desktop-linux
+
+Server: Docker Desktop 4.91.0 (239619)
+ Engine:
+  Version:          29.8.0
+  API version:      1.56 (minimum version 1.40)
+  Go version:       go1.26.8
+  Git commit:       3ce5872
+  Built:            Thu Sep  3 21:51:20 2026
+  OS/Arch:          linux/amd64
+  Experimental:     false
+ containerd:
+  Version:          v2.3.4
+  GitCommit:        db8809540e1a7a9da5d518876894933ff55692ab
+ runc:
+  Version:          1.4.3
+  GitCommit:        v1.4.3-0-gbb14dabe
+ docker-init:
+  Version:          0.19.0
+  GitCommit:        de40ad0
+Docker Compose version v5.5.1
+
+=== Docker daemon resources ===
+Docker Desktop; CPUs=16; MemoryBytes=7931072512

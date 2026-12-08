@@ -1,4 +1,6 @@
-A project for Area 1, **“SQL that saves you work”**, for the [MariaDB Student Database Projects, 2026-09](https://mariadb.org/bachelor_hackathon_2026-09/).
+A project for area 1, "SQL that saves you work" for the MariaDB student database projects, 2026-09.
+
+Project brief: [MariaDB Student Database Projects, 2026-09](https://mariadb.org/bachelor_hackathon_2026-09/).
 
 # MariaDB Workbench: Permission Management and Reconciliation
 
@@ -74,19 +76,46 @@ Copy `.env.example` to `.env`, replace the placeholder passwords, and run `pytho
 
 ### Tested environment
 
-| Component | Version / configuration |
+The following host and runtime details were captured during the 8 December 2026 run.
+
+| Component | Captured configuration |
 |---|---|
-| Operating system | Windows |
+| Host OS | Windows 11 Home, build 26300, 64-bit |
+| Host CPU | AMD Ryzen 7 8845HS, 8 cores / 16 logical processors |
+| Host memory | 16 GB |
+| Host storage | MTFDKBA1T0QFM-1BD1AABGB, approximately 1.02 TB |
 | Python | 3.13.3 |
 | pytest | 9.2.0 |
-| MariaDB runtime observed during development | 11.8.9-MariaDB-ubu2404 |
+| MariaDB runtime | `11.8.9-MariaDB-ubu2404` |
 | Compose image | `mariadb:11.8.9` |
-| Database deployment | Docker Compose |
-| Host-to-container port mapping | `3307:3306` |
+| Docker Desktop | 4.91.0; Docker Engine 29.8.0 |
+| Docker Compose | v5.5.1 |
+| Docker daemon resources | 16 CPUs; approximately 7.39 GiB memory |
+| Database deployment | Docker Compose; host port `3307` mapped to container port `3306` |
 | Storage engine | InnoDB (project tables) |
-| Python database driver | PyMySQL |
+| Python database driver | PyMySQL 1.2.4 |
 
-The Compose service uses the MariaDB 11.8.9 image, a named data volume, and the image's default server configuration. No custom MariaDB configuration file, server command-line tuning, or container CPU/memory limits are defined in `compose.yaml`. The capture script records the host CPU, RAM, storage-device details, MariaDB version, and selected server variables into each `results/<run-id>/environment.txt`. Historical benchmark tables without a matching run directory remain historical observations and must not be retroactively attributed to a newly captured environment.
+The Compose service uses a named data volume and the MariaDB image's default server configuration. No custom MariaDB configuration file, server command-line tuning, or container CPU/memory limits are defined in `compose.yaml`. Docker Desktop's resource allocation is separate from MariaDB server tuning.
+
+The captured MariaDB settings included:
+
+| Variable | Captured value |
+|---|---|
+| `innodb_buffer_pool_size` | `134217728` bytes (128 MiB) |
+| `innodb_page_size` | `16384` bytes (16 KiB) |
+| `innodb_flush_log_at_trx_commit` | `1` |
+| `sync_binlog` | `0` |
+| `tx_isolation` | `REPEATABLE-READ` |
+| `binlog_format` | `MIXED` |
+| `performance_schema` | `OFF` |
+| `max_connections` | `151` |
+| `character_set_server` | `utf8mb4` |
+| `collation_server` | `utf8mb4_uca1400_ai_ci` |
+| `sql_mode` | `STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION` |
+
+These are observed settings from the captured container, not custom benchmark tuning. The full environment record is in [`results/20261208-local02/environment.txt`](results/20261208-local02/environment.txt).
+
+The native implementation depends on MariaDB-specific functionality. It is not intended to be a database-independent replacement for the conventional implementation.
 
 The native implementation depends on MariaDB-specific functionality. It is not intended to be a database-independent replacement for the conventional implementation.
 
@@ -827,21 +856,26 @@ The manually dispatched `.github/workflows/evidence.yml` workflow is intended to
 This workflow is a reproduction mechanism, not evidence that a run has already succeeded. It has not yet been executed for this revision. After the changes are pushed, dispatch it from the Actions tab on the final `main` commit and retain the successful run's artifact link here. Until that run exists, the earlier CI run and the local test output below remain separate evidence.
 
 
-### Recorded local verification — 5 December 2026
+### Captured local verification — 8 December 2026
 
-The following results come from a local run on the Windows development machine. They are separate from the GitHub Actions run described above.
+A complete local capture was performed on the Windows development machine. The completion marker is [`results/20261208-local02/CAPTURE_COMPLETE.txt`](results/20261208-local02/CAPTURE_COMPLETE.txt).
 
 ```text
-$ python -m pytest -v
-platform win32 -- Python 3.13.3, pytest-9.2.0
-collected 73 items
+Python 3.13.3
+pytest 9.2.0
+MariaDB 11.8.9-MariaDB-ubu2404
 
-73 passed in 15.16s
+collected 73 items
+73 passed in 12.39s
 ```
 
-The run included the backend-parity, concurrency, database-feature, failure-mode, query-plan, set-operation-semantics, and identifier-validation tests. All 73 collected tests passed against the configured MariaDB databases. The command was run from the repository root with the project's virtual environment activated.
+The run included backend-parity, concurrency, database-feature, failure-mode, query-plan, set-operation-semantics, and identifier-validation tests. The standalone SQL walkthrough also completed and its output is archived in `results/20261208-local02/sql_walkthrough.txt`. The four timed benchmark programs and query-plan diagnostic have separate complete logs in the same directory.
 
-The accompanying log does not identify a Git commit hash. This is therefore evidence for the working tree that was tested on that machine, not a claim that a particular commit or the current GitHub Actions workflow was verified.
+**Reproducibility qualification:** the capture recorded `HEAD` as `f92ca1532b9cd5c5e4c6f48993ff9b526f90f3e9`, but `git status --short` was not clean. The modified and untracked paths are listed in `environment.txt`. Therefore, these results describe the captured working-tree snapshot, not that commit in isolation and not a clean-commit verification. The archived source files represent the working-tree version used for this capture. A clean final-commit capture should be made after the remaining changes are committed.
+
+The setup script was run interactively and its exit code was checked by the capture script. Its full console transcript was not archived in this run. The completion marker was written only after setup, the SQL walkthrough, tests, benchmarks, and query-plan diagnostic returned successfully.
+
+This local run is separate from the historical GitHub Actions run described above. It does not establish that the current workflows passed on the final revision or that the project reproduces on a second machine.
 
 Correctness checks are also performed in the benchmarks. Benchmark data is prepared outside the timed sections, and the implementations' results are checked for parity so that a faster result is not accepted at the expense of incorrect behaviour.
 
@@ -904,21 +938,21 @@ The timing boundaries differ by benchmark:
 
 The benchmarks run in a single development environment. They are intended as controlled comparisons of these implementations, not as a general performance evaluation of MariaDB.
 
-### 9.3 Capturing a complete reproducibility record
+### 9.3 Capturing a reproducibility record
 
-On Windows PowerShell, from a clean checkout of the commit being measured, run:
+On Windows PowerShell, from the repository root, run:
 
 ```powershell
 .\scripts\capture_results.ps1
 ```
 
-The script prompts for confirmation through `scripts/setup_demo.py`, then records the setup output, SQL walkthrough, full pytest output, four timed benchmark outputs, and the query-plan diagnostic. It also writes `environment.txt` with the commit and working-tree state, Windows build, CPU, RAM, storage-device details, Python package versions, Docker information, MariaDB `VERSION()`, and selected server variables. Each run is stored in a separate `results/<run-id>/` directory.
+The setup step runs interactively and asks before recreating the `alice` demonstration principal in both application databases. The script then records the working-tree state, Windows build, CPU, RAM, storage-device details, Python package versions, Docker information, MariaDB `VERSION()`, selected server variables, SQL walkthrough output, complete pytest output, four timed benchmark outputs, and the query-plan diagnostic. Each run is stored in a separate `results/<run-id>/` directory.
 
-Review the output before committing it. A run with a failed command is not complete evidence. Do not combine output files from different runs into one result set. The script does not alter the benchmark programs or their timing boundaries.
+Use a new run ID for each attempt. Review `CAPTURE_COMPLETE.txt` and every substantive output log before committing a run. Do not combine output files from different runs. A run with a failed command is not complete evidence. The setup command is interactive; its console transcript may not be present in the result directory, so the completion marker and checked exit status should be considered alongside the other logs.
 
-### 9.3 Reproducing the benchmark runs
+### 9.4 Reproducing the benchmark runs
 
-Start MariaDB and initialize both application databases first. Keep the `.env` application credentials configured for the `project` account. Run each benchmark as a separate command from the repository root:
+After configuring `.env`, starting MariaDB, and initializing both application databases, run each benchmark separately from the repository root:
 
 ```bash
 python -m benchmarks.uuid_benchmark
@@ -928,307 +962,172 @@ python -m benchmarks.application_comparison
 python -m benchmarks.query_plan_diagnostics alice
 ```
 
-The standalone SQL walkthrough can be run with a local MariaDB client in one command:
+The first four commands run the timed benchmarks. The final command is a read-only diagnostic and does not add a timing result. Each benchmark prepares and cleans up its own data. Run them sequentially rather than concurrently because simultaneous runs compete for the same MariaDB server and can affect timings.
+
+The current set-operation benchmark compares the conventional backend with the active native backend, which imports `set_operations_optimized.py`. It does not execute the earlier native helper. The results in this README are from the captured active implementation; older helper measurements are not mixed into the current-run tables.
+
+The standalone SQL walkthrough can be run in one command:
 
 ```bash
 mariadb --host 127.0.0.1 --port 3307 --user project --password workbench_native < sql/walkthrough.sql
 ```
 
-The client prompts for the `project` account password. The script uses temporary tables only.
-
-The first four commands run the timed benchmarks. The final command is a read-only diagnostic and does not add a timing result. Each program prepares and cleans up its own benchmark data. Run them one at a time rather than concurrently: simultaneous runs would compete for the same MariaDB server and could change the measured timings. The current set-operation benchmark compares the conventional backend with the active native backend, which imports `set_operations_optimized.py`. It does not execute the earlier native helper; historical measurements from that implementation are explicitly identified as separate, non-reproducible observations.
+The client prompts for the `project` account password. The walkthrough uses temporary tables only and does not modify the application's persistent tables.
 
 #### Recorded query-plan diagnostic
 
-The following command was successfully run against the `alice` principal on MariaDB `11.8.9-MariaDB-ubu2404`:
+The following command was run against the `alice` demonstration principal on MariaDB `11.8.9-MariaDB-ubu2404`:
 
 ```bash
 python -m benchmarks.query_plan_diagnostics alice
 ```
 
-The standalone SQL walkthrough can be run with a local MariaDB client in one command:
-
-```bash
-mariadb --host 127.0.0.1 --port 3307 --user project --password workbench_native < sql/walkthrough.sql
-```
-
-The client prompts for the `project` account password. The script uses temporary tables only.
-
-The diagnostic printed JSON plans for the active grouped comparison, the `INTERSECT` query, and the `EXCEPT` query. In this run:
+The diagnostic printed JSON plans for the active grouped comparison, `INTERSECT`, and `EXCEPT`. In the captured run:
 
 - The grouped `UNION ALL` comparison accessed both `desired_permissions` and `effective_permissions` through `ref` lookups on their `PRIMARY` keys using `principal_id`. MariaDB estimated three rows from each table (six combined rows), then showed a materialized derived result, a temporary table, and filesort operations for grouping and ordering.
 - The `INTERSECT` plan showed an `<intersect1,2>` result. Both input branches used `ref` access through the `PRIMARY` key on `principal_id`, with three rows estimated from each branch.
 - The `EXCEPT` plan showed an `<except1,2>` result and the same primary-key lookup pattern for the two input branches.
 
-These are optimizer estimates for the small `alice` demonstration dataset, not measured execution statistics. The diagnostic does not time the queries and does not establish that one query shape is faster than another. The estimates and chosen plan may change with table size, data distribution, indexes, MariaDB version, and server settings.
-
-The log records this diagnostic, not new timed runs of the four benchmark programs. No new benchmark timings are inferred from the `EXPLAIN` output.
-
-The following are representative medians already recorded from the benchmark runs documented below; they are not new measurements from this final pass:
-
-| Benchmark/result | Conventional median | Native median | Recorded scenario |
-|---|---:|---:|---|
-| Application `show_permissions` | 54.613 ms | 56.570 ms | Optimized helper run |
-| Application `reconcile` | 67.049 ms | 64.674 ms | Optimized helper run |
-| UUID generation + insertion | 51.258 ms | 38.920 ms | 1,000 rows per trial |
-| `INSERT ... RETURNING` comparison | 83.264 ms | 71.363 ms | Batch size 1,000 |
-| `DELETE ... RETURNING` comparison | 79.374 ms | 68.687 ms | Batch size 1,000 |
-
-For set operations, the 5,000-value optimized-helper run recorded `show_permissions` medians of 103.041 ms (conventional) and 139.094 ms (optimized native) for disjoint sets. The original native result of 225.690 ms came from a separate invocation. These values are retained as separate observations, not represented as a single paired experiment.
-
-Re-running a benchmark can produce different results because of host load, container scheduling, database cache state, storage, and server settings. The README's result tables are historical measurements from the recorded development runs; reproduction commands do not guarantee identical timings.
+These are optimizer estimates for the small `alice` demonstration dataset, not measured execution statistics. The diagnostic does not time the queries and does not establish that one query shape is faster. The chosen plan and estimates may change with table size, data distribution, indexes, MariaDB version, and server settings.
 
 ---
 
 ## 10. Benchmark Results
 
+The following measurements come from the single captured run `20261208-local02` on 8 December 2026. The complete raw output for every benchmark is archived under [`results/20261208-local02/`](results/20261208-local02/).
+
+A positive paired native improvement means the native implementation was faster; a negative value means the conventional implementation was faster. Paired improvement is calculated from corresponding trials and summarized separately from the two implementations' marginal medians. Therefore, it will not necessarily equal the percentage obtained by dividing the displayed medians.
+
 ### 10.1 Application-Level Comparison
 
-The application benchmark executes the actual `show_permissions()` and `reconcile()` functions in both backends.
+The application benchmark executes the actual `show_permissions()` and `reconcile()` functions in both backends. It used 25 measured rounds and 5 warmup rounds. Timings include application connection setup, SQL execution, fetching, Python processing, and commit.
 
-The original and optimized native set-comparison helpers were measured separately. Both runs used 25 measured rounds and 5 warmup rounds. The only implementation change between the two runs was the native backend's set-operation helper import.
+| Operation | Implementation | Median (ms) | Mean (ms) | Std. dev. (ms) | IQR (ms) | Cursor calls | Rows fetched |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Show permissions | Conventional | 51.199 | 53.344 | 9.960 | 11.776 | 3 | 6 |
+| Show permissions | Native | 52.231 | 56.670 | 17.348 | 10.716 | 2 | 5 |
+| Reconcile | Conventional | 62.483 | 65.414 | 9.941 | 16.817 | 8 | 9 |
+| Reconcile | Native | 57.935 | 62.127 | 13.326 | 10.640 | 5 | 6 |
 
-**Optimized native comparison helper**
-
-| Operation | Implementation | Cursor calls | Rows fetched | Median (ms) |
-|---|---|---:|---:|---:|
-| Show permissions | Conventional | 3 | 6 | 54.613 |
-| Show permissions | Native | 2 | 5 | 56.570 |
-| Reconcile | Conventional | 8 | 9 | 67.049 |
-| Reconcile | Native | 5 | 6 | 64.674 |
-
-**Historical original native comparison (earlier revision; helper no longer included)**
-
-| Operation | Implementation | Cursor calls | Rows fetched | Median (ms) |
-|---|---|---:|---:|---:|
-| Show permissions | Conventional | 3 | 6 | 62.368 |
-| Show permissions | Native | 2 | 10 | 60.435 |
-| Reconcile | Conventional | 8 | 9 | 68.205 |
-| Reconcile | Native | 5 | 6 | 64.660 |
-
-**Interpretation**
-
-The native backend consistently uses fewer cursor execution calls in these application operations. However, the reduction in calls does not translate into a consistent reduction in elapsed time.
-
-For permission inspection, the optimized native implementation fetched fewer rows than the original implementation, but its median execution time was slightly higher than the conventional implementation in that run.
-
-In the two historical runs, the native reconciliation medians were nearly identical. The current checkout contains only the active grouped comparison helper, and the historical helper is not available for a fresh comparison. The native implementation was slightly faster than the conventional implementation in those recorded runs, but the differences are small relative to the observed measurement variation.
-
-These results demonstrate why API-call counts and elapsed time should be considered separately. A smaller number of cursor calls does not guarantee a faster application operation.
+The median paired native improvement was **-3.68%** for `show_permissions()` and **+7.60%** for `reconcile()`. The native backend used fewer SQL cursor calls and fetched fewer rows in both operations, but this did not make permission inspection faster in this run. Cursor calls count Python `execute`/`executemany` calls, not network round trips.
 
 ### 10.2 UUID Benchmark
 
-The UUID benchmark compares Python-generated `CHAR(36)` identifiers with MariaDB-generated native UUID identifiers.
-
-The latest benchmark used 15 measured rounds and 3 warmup rounds. Generation and insertion used 1,000 rows per trial.
+The UUID benchmark used 15 measured rounds and 3 warmup rounds. Generation and insertion used 1,000 rows per trial.
 
 **Generation and insertion**
 
 | Measurement | Conventional | Native |
 |---|---:|---:|
-| Median | 51.258 ms | 38.920 ms |
-| Mean | 58.535 ms | 48.481 ms |
-| Standard deviation | 32.927 ms | 24.826 ms |
+| Median | 51.405 ms | 41.224 ms |
+| Mean | 65.416 ms | 48.901 ms |
+| Standard deviation | 37.716 ms | 17.864 ms |
+| IQR | 20.122 ms | 34.436 ms |
 
-The native implementation had a 20.10% median paired improvement in generation and insertion. However, the measurements showed substantial variation, so this should not be interpreted as a guaranteed speed improvement.
+The median paired native improvement was **18.85%**. The standard deviations show that these measurements varied, so the timing difference should not be treated as a guaranteed speedup.
 
-**Indexed lookup and foreign-key joins**
+**Lookup and join**
 
-| Operation | Conventional median (ms) | Native median (ms) |
-|---|---:|---:|
-| Indexed lookup | 2.636 | 2.611 |
-| Foreign-key join | 1.639 | 1.491 |
+| Operation | Conventional median | Native median | Median paired native improvement |
+|---|---:|---:|---:|
+| Parent and child lookup | 2.389 ms | 2.428 ms | -1.06% |
+| Parent-child join | 1.300 ms | 1.293 ms | +1.60% |
 
-Lookup performance was effectively equivalent in this test. The native join had a lower median, but its results were considerably more variable. The benchmark does not establish a reliable join-performance advantage.
+Lookup and join timings were effectively close in this run; neither result establishes a reliable performance advantage.
 
 **Estimated InnoDB allocation**
 
-The storage comparison used 50,000 parent records and 150,000 child records. The values below represent estimated InnoDB page allocations after table analysis, not exact on-disk file sizes.
+The storage comparison used 50,000 parent records and 150,000 child records. These values are estimated InnoDB page allocations, not exact on-disk file sizes.
 
-| Table group | Conventional allocation | Native allocation |
-|---|---:|---:|
-| Parent tables and indexes | 14.23 MB | 10.03 MB |
-| Child tables and indexes | 30.12 MB | 21.03 MB |
-| **Combined** | **44.36 MB** | **31.06 MB** |
+| Table group | Conventional | Native | Native reduction |
+|---|---:|---:|---:|
+| Parent table and indexes | 13.11 MB | 9.91 MB | 24.4% |
+| Child table and indexes | 30.12 MB | 21.03 MB | 30.2% |
+| **Combined** | **43.23 MB** | **30.94 MB** | **28.4%** |
 
-The native UUID implementation used approximately **30% less estimated InnoDB allocation** in this dataset.
-
-This is the strongest result from the UUID benchmark. It demonstrates a storage difference in the tested schema and data volume, rather than proving that native UUIDs will provide the same reduction for every workload.
+The strongest UUID result was the lower estimated storage allocation in this dataset. It demonstrates a difference for the tested schema and row counts, not a universal reduction for every UUID workload.
 
 ### 10.3 Set-Operations Benchmark
 
-The set-operations benchmark compares Python set processing with the native SQL implementation across three dataset sizes:
+The set-operations benchmark used 25 measured pairs and 5 warmup pairs, with alternating execution order. It tested 100, 1,000, and 5,000 permissions under identical, 90%-overlap, 10%-overlap, and disjoint scenarios. Dataset preparation and state restoration were excluded from the timed sections.
 
-- 100 values.
-- 1,000 values.
-- 5,000 values.
+The table below shows the 5,000-value results. Times are marginal medians; the paired advantage column reports the benchmark's median paired improvement.
 
-It uses four overlap scenarios:
+| Overlap | Operation | Conventional median | Native median | Paired advantage |
+|---|---|---:|---:|---|
+| Identical | Show permissions | 91.884 ms | 93.957 ms | Conventional 4.6% |
+| 90% | Show permissions | 95.335 ms | 108.504 ms | Conventional 14.6% |
+| 10% | Show permissions | 94.483 ms | 124.411 ms | Conventional 29.6% |
+| Disjoint | Show permissions | 101.028 ms | 125.011 ms | Conventional 20.7% |
+| Identical | Reconciliation | 113.881 ms | 139.500 ms | Conventional 22.5% |
+| 90% | Reconciliation | 158.265 ms | 158.092 ms | Conventional 2.1% |
+| 10% | Reconciliation | 372.882 ms | 204.156 ms | Native 45.9% |
+| Disjoint | Reconciliation | 399.411 ms | 206.481 ms | Native 48.3% |
 
-- Identical sets.
-- High overlap (90%).
-- Low overlap (10%).
-- Disjoint sets.
+The result depends on the operation. For displaying differences, conventional Python set comparison had the advantage in all four 5,000-value scenarios. For reconciliation, the native implementation had a large advantage when overlap was low or absent, while the conventional implementation was faster for identical sets and marginally ahead for 90% overlap.
 
-The current script uses 25 measured pairs and 5 warmup pairs, alternating the conventional and native backends. The native backend imports the active optimized helper. Historical timings from a previous native helper revision are shown separately for context; the current script does not run that implementation.
-
-#### Permission comparison: effect of the optimization
-
-The following table preserves 5,000-value `show_permissions()` medians from two historical runs: one using the current grouped implementation and one using an earlier native helper that is no longer included in this repository. The earlier helper's source is not part of this checkout, so that comparison cannot be rerun from `main`.
-
-| Overlap | Conventional (optimized run) | Optimized native | Original native |
-|---|---:|---:|---:|
-| Identical | 101.950 ms | 108.086 ms | 188.434 ms |
-| 90% | 99.052 ms | 117.098 ms | 228.263 ms |
-| 10% | 106.566 ms | 132.558 ms | 227.299 ms |
-| Disjoint | 103.041 ms | 139.094 ms | 225.690 ms |
-
-The conventional measurements are taken from the optimized-helper run. The original native measurements come from a separate invocation, so absolute comparisons between the two native versions should be treated as indicative rather than as a perfectly controlled head-to-head experiment.
-
-Within those separate historical observations, the grouped implementation's native median was approximately 38–49% lower than the earlier helper at 5,000 values. This is not a paired comparison from the current checkout and should be treated as historical context only.
-
-The number of rows fetched also fell considerably:
-
-| Overlap | Original native rows fetched | Optimized native rows fetched |
-|---|---:|---:|
-| Identical | 15,001 | 5,001 |
-| 90% | 15,501 | 5,501 |
-| 10% | 19,501 | 9,501 |
-| Disjoint | 20,001 | 10,001 |
-
-In those historical runs, the grouped implementation returned fewer rows and had lower medians than the earlier helper. Because the earlier helper is no longer included and the measurements came from separate invocations, treat these as historical context rather than a reproducible current-checkout comparison.
-
-In the recorded grouped-helper run, native comparison remained slower than conventional Python set comparison at 5,000 values. The result is not that SQL comparison is always faster; the best approach depends on the workload and query shape.
-
-#### Reconciliation: native SQL set operations
-
-Reconciliation has a different workload from displaying permission differences. It modifies the effective permission table and returns the records that were inserted or deleted.
-
-The following results show the 5,000-value reconciliation benchmark.
-
-**Optimized native implementation run**
-
-| Overlap | Conventional median (ms) | Native median (ms) |
-|---|---:|---:|
-| Identical | 113.629 | 142.162 |
-| 90% | 177.424 | 168.543 |
-| 10% | 425.635 | 226.047 |
-| Disjoint | 442.075 | 224.049 |
-
-**Original native implementation run**
-
-| Overlap | Conventional median (ms) | Native median (ms) |
-|---|---:|---:|
-| Identical | 117.884 | 147.091 |
-| 90% | 191.774 | 170.100 |
-| 10% | 422.763 | 220.889 |
-| Disjoint | 442.481 | 221.293 |
-
-The native reconciliation implementation performs particularly well when the two permission sets have low overlap or are disjoint. In the optimized run, native reconciliation was approximately 47–50% faster by median paired improvement in those scenarios.
-
-For identical sets, the conventional implementation was faster. With high overlap, the results were much closer.
-
-The same general pattern appeared in both native helper versions. This suggests that the reconciliation advantage in low-overlap and disjoint scenarios is not dependent on the `compare_sets()` optimization.
-
-**Interpretation**
-
-The results depend heavily on the operation being measured:
-
-- Historical measurements suggest the grouped native comparison returned fewer rows and had lower medians than an earlier helper; that earlier implementation is not present in the current checkout.
-- Python sets remain faster for the tested large display-comparison workloads.
-- Native reconciliation performs particularly well when many effective permissions must be removed and many desired permissions must be added.
-- When the sets are identical, the conventional implementation performs better in the tested 5,000-value reconciliation scenarios.
-
-The results demonstrate that database-side set operations should be evaluated against the actual workload. The cost of comparing, modifying, returning, and transferring records differs between inspection and reconciliation.
+The complete log contains results for all 12 size/overlap combinations, including means, standard deviations, IQR, minimum/maximum values, paired-improvement variation, cursor calls, and rows fetched. These results do not support the claim that SQL set comparison is always faster; they show that database-side reconciliation is particularly useful for the tested low-overlap workloads.
 
 ### 10.4 RETURNING Benchmark
 
-The RETURNING benchmark compares conventional insertion and deletion workflows with MariaDB's `INSERT ... RETURNING` and `DELETE ... RETURNING`.
+The RETURNING benchmark used 25 measured rounds and 5 warmup rounds for each batch size. Timings include connection setup, SQL execution, fetching, and commit. Data preparation and correctness verification are excluded. Both implementations use identical benchmark table definitions, including `CHAR(36)` identifiers, to isolate the effect of `RETURNING` from UUID storage differences.
 
-The latest benchmark used 25 measured rounds and 5 warmup rounds for each batch size. Timings include connection setup, SQL execution, fetching, and commit. Data preparation and correctness verification are excluded.
+| Operation | Batch size | Conventional median | Native median | Median paired native improvement |
+|---|---:|---:|---:|---:|
+| INSERT | 1 | 49.329 ms | 58.546 ms | -0.01% |
+| INSERT | 10 | 51.495 ms | 49.225 ms | +1.57% |
+| INSERT | 100 | 58.999 ms | 55.666 ms | +5.58% |
+| INSERT | 1,000 | 77.661 ms | 72.313 ms | +1.43% |
+| DELETE | 1 | 48.531 ms | 51.422 ms | -1.28% |
+| DELETE | 10 | 60.015 ms | 53.389 ms | +6.86% |
+| DELETE | 100 | 50.393 ms | 52.276 ms | -0.59% |
+| DELETE | 1,000 | 86.554 ms | 73.673 ms | +13.22% |
 
-Both implementations use identical benchmark table definitions for this test, including `CHAR(36)` identifiers. This isolates the effect of `RETURNING` from the different UUID storage representations.
-
-**INSERT**
-
-| Batch size | Conventional median (ms) | Native median (ms) |
-|---:|---:|---:|
-| 1 | 54.308 | 50.918 |
-| 10 | 52.623 | 51.331 |
-| 100 | 55.138 | 52.956 |
-| 1,000 | 83.264 | 71.363 |
-
-**DELETE**
-
-| Batch size | Conventional median (ms) | Native median (ms) |
-|---:|---:|---:|
-| 1 | 54.058 | 51.012 |
-| 10 | 58.668 | 52.260 |
-| 100 | 56.143 | 61.176 |
-| 1,000 | 79.374 | 68.687 |
-
-**Interpretation**
-
-At batch sizes 1 and 10, the differences are relatively small and should not be treated as conclusive performance improvements.
-
-At batch size 100, INSERT favoured the native implementation, while DELETE favoured the conventional implementation.
-
-At batch size 1,000, both operations favoured native `RETURNING`. The median paired improvement was approximately 12.67% for INSERT and 11.17% for DELETE.
-
-The benchmark supports the architectural benefit of retrieving affected records directly from the modifying statement. It also shows that the elapsed-time benefit depends on the batch size and operation.
+The paired improvements are mixed at smaller batch sizes. At 1,000 rows, `DELETE ... RETURNING` showed the clearest paired improvement in this run; the INSERT result was positive but modest. The feature's architectural benefit is that affected rows are returned by the modifying statement rather than retrieved in a separate application operation. The timings do not establish that `RETURNING` is faster for every batch size.
 
 ---
 
 ## 11. Overall Findings
 
-The project demonstrates that MariaDB-specific functionality can reduce application-side work, but the performance benefits depend on the operation and workload.
+The captured results show that MariaDB-native functionality can reduce application-side work, but the performance effect depends on the operation and workload.
 
 ### UUID
 
-The native UUID implementation moves identifier generation into the database and uses a native UUID column type. The strongest measured benefit was storage allocation: approximately 30% less estimated InnoDB allocation in the tested dataset.
-
-Generation and insertion also favoured the native implementation by median, but lookup performance was effectively tied and join results were inconclusive.
+The native UUID implementation moves identifier generation into MariaDB and uses the native UUID column type. The tested dataset used **28.4% less estimated InnoDB allocation** with native UUIDs. Generation and insertion also favoured the native implementation by paired median, while lookup and join performance were effectively tied.
 
 ### Set operations
 
-SQL set operations allow the database to compare permission collections directly. They are particularly useful during reconciliation, where the database can identify and modify differences without transferring both complete collections to Python.
-
-Historical measurements of an earlier native comparison query showed avoidable overhead. The current grouped implementation still remained slower than Python sets for the tested large display-comparison workloads.
-
-Reconciliation produced a different result: native SQL was substantially faster for low-overlap and disjoint permission sets, while conventional Python processing was faster for identical sets.
+SQL set operations are particularly useful during reconciliation because the database can identify and modify permission differences without transferring both complete collections to Python. In the 5,000-value test, native reconciliation was substantially faster for low-overlap and disjoint sets. Conventional processing was faster for identical sets and for displaying differences in all four 5,000-value scenarios.
 
 ### RETURNING
 
-`INSERT ... RETURNING` and `DELETE ... RETURNING` allow the application to retrieve affected records as part of the modifying statement.
-
-The feature removes separate retrieval operations from the native workflow. Its performance benefit was most apparent in the 1,000-row benchmark, while smaller batches showed mixed or relatively small differences.
+`INSERT ... RETURNING` and `DELETE ... RETURNING` retrieve affected records as part of the modifying statement. The paired timing results were mixed at smaller batch sizes. The clearest measured benefit was for 1,000-row deletion; the 1,000-row insertion improvement was modest.
 
 ### Main conclusion
 
-The project does not establish that MariaDB-native operations are universally faster than application-side alternatives.
+The project does not establish that MariaDB-native operations are universally faster than application-side alternatives. It demonstrates three distinct benefits:
 
-Instead, it demonstrates three distinct benefits:
-
-1. **Moving responsibility into the database:** native UUID generation.
-2. **Moving data comparison and reconciliation into SQL:** set operations and optimized comparison queries.
+1. **Moving responsibility into the database:** native UUID generation and storage.
+2. **Moving data comparison and reconciliation into SQL:** `EXCEPT`, `INTERSECT`, and the active grouped comparison query.
 3. **Reducing separate retrieval operations:** DML `RETURNING`.
 
-The most useful implementation depends on where the data resides, the amount of data being processed, the overlap between compared collections, and whether the application needs the affected records returned.
-
----
+The most useful implementation depends on where the data resides, the amount of data being processed, the overlap between compared collections, and whether the application needs affected records returned.
 
 ## 12. Limitations, Security Considerations, and Future Improvements
 
 ### 12.1 Benchmark Limitations
 
-The benchmark results should be interpreted within the limits of the test environment.
+The benchmark results should be interpreted within the limits of the captured environment and methodology.
 
-- All measurements were performed in a single development environment. The archived benchmark documentation does not record enough hardware specifications to identify the exact CPU, memory, or storage device, so no hardware model is attributed to the measurements.
-- Timing variation was present, particularly in operations involving database connections and larger datasets.
-- The benchmarks do not isolate MariaDB server execution time from connection, driver, fetching, and Python processing overhead in every case.
+- All measurements in this result set were performed on one Windows 11 development machine using Docker Desktop and a MariaDB 11.8.9 container. They have not been independently reproduced on a second machine.
+- The capture recorded the exact host, Docker resources, MariaDB version, and selected server variables, but it does not represent a separately tuned production configuration.
+- The captured working tree was not clean. `environment.txt` records the `HEAD` commit and all modified/untracked paths. The measurements therefore describe the archived working-tree snapshot, not the commit SHA alone. A clean capture should be made after the final changes are committed.
+- The setup command was run interactively and its exit code was checked, but its full console transcript was not archived in this run.
+- Timing variation was present, particularly in operations involving database connections and larger datasets. The complete logs report medians, means, standard deviations, IQR, and min/max values where applicable.
+- The benchmarks include different amounts of connection, driver, fetching, and Python-processing overhead. They do not isolate MariaDB server execution time in every case.
 - Cursor execution-call counts are not equivalent to network round trips.
-- The original and optimized set-comparison implementations were measured in separate invocations. Their absolute timings are therefore indicative rather than a fully controlled direct comparison.
-- The UUID storage results are estimates of InnoDB allocation, not exact database file sizes.
+- Paired improvement is calculated from corresponding trials and summarized independently of the marginal medians. It may differ from the percentage calculated directly from the displayed medians.
+- UUID storage results are estimates of InnoDB allocation, not exact database file sizes.
 - The tested dataset sizes and overlap patterns do not represent every possible permission workload.
 
 A production deployment could produce different results depending on its hardware, database configuration, indexes, connection management, data distribution, and workload.

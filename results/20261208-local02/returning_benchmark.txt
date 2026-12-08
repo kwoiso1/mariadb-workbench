@@ -1,0 +1,66 @@
+================================================================================
+MARIADB RETURNING BENCHMARK
+================================================================================
+Measured rounds: 25
+Warmup rounds:   5
+Batch sizes:     (1, 10, 100, 1000)
+
+Timed operations include connection setup, SQL execution, fetching and commit.
+Data preparation and correctness verification are excluded.
+Both implementations use identical benchmark table definitions.
+
+================================================================================
+Batch size: 1
+================================================================================
+
+INSERT
+  Conventional  median=   49.329 ms  mean=   55.428 ms  stdev=  10.664 ms  IQR=  19.286 ms  min=  45.404 ms  max=  78.177 ms
+  Native        median=   58.546 ms  mean=   54.927 ms  stdev=   9.980 ms  IQR=  18.669 ms  min=  43.741 ms  max=  75.906 ms
+  Native improvement    median=   -0.01%  mean=   -2.66%  stdev=  26.75%  IQR=  41.12%
+
+DELETE
+  Conventional  median=   48.531 ms  mean=   52.581 ms  stdev=   7.750 ms  IQR=  13.081 ms  min=  44.142 ms  max=  66.812 ms
+  Native        median=   51.422 ms  mean=   52.763 ms  stdev=   7.866 ms  IQR=  13.592 ms  min=  43.611 ms  max=  69.700 ms
+  Native improvement    median=   -1.28%  mean=   -3.24%  stdev=  25.03%  IQR=  48.32%
+
+================================================================================
+Batch size: 10
+================================================================================
+
+INSERT
+  Conventional  median=   51.495 ms  mean=   54.850 ms  stdev=   8.963 ms  IQR=  16.389 ms  min=  44.789 ms  max=  76.829 ms
+  Native        median=   49.225 ms  mean=   53.529 ms  stdev=   8.558 ms  IQR=  15.731 ms  min=  43.385 ms  max=  71.748 ms
+  Native improvement    median=    1.57%  mean=   -0.23%  stdev=  23.72%  IQR=  32.74%
+
+DELETE
+  Conventional  median=   60.015 ms  mean=   58.783 ms  stdev=   6.513 ms  IQR=   8.548 ms  min=  47.473 ms  max=  74.726 ms
+  Native        median=   53.389 ms  mean=   52.587 ms  stdev=   7.106 ms  IQR=  13.400 ms  min=  41.092 ms  max=  62.713 ms
+  Native improvement    median=    6.86%  mean=    9.51%  stdev=  15.19%  IQR=  21.86%
+
+================================================================================
+Batch size: 100
+================================================================================
+
+INSERT
+  Conventional  median=   58.999 ms  mean=   61.993 ms  stdev=  17.137 ms  IQR=  10.909 ms  min=  47.987 ms  max= 138.772 ms
+  Native        median=   55.666 ms  mean=   55.540 ms  stdev=   7.500 ms  IQR=  15.344 ms  min=  45.026 ms  max=  69.122 ms
+  Native improvement    median=    5.58%  mean=    7.08%  stdev=  18.81%  IQR=  32.49%
+
+DELETE
+  Conventional  median=   50.393 ms  mean=   59.305 ms  stdev=  25.304 ms  IQR=  14.623 ms  min=  47.616 ms  max= 175.016 ms
+  Native        median=   52.276 ms  mean=   55.798 ms  stdev=   9.551 ms  IQR=  17.020 ms  min=  45.233 ms  max=  75.627 ms
+  Native improvement    median=   -0.59%  mean=   -0.46%  stdev=  24.27%  IQR=  18.40%
+
+================================================================================
+Batch size: 1000
+================================================================================
+
+INSERT
+  Conventional  median=   77.661 ms  mean=   78.503 ms  stdev=   9.018 ms  IQR=  12.763 ms  min=  65.099 ms  max= 100.188 ms
+  Native        median=   72.313 ms  mean=   74.205 ms  stdev=   8.942 ms  IQR=  15.310 ms  min=  58.372 ms  max=  91.574 ms
+  Native improvement    median=    1.43%  mean=    4.24%  stdev=  15.70%  IQR=  16.22%
+
+DELETE
+  Conventional  median=   86.554 ms  mean=   85.972 ms  stdev=   7.016 ms  IQR=  11.265 ms  min=  75.163 ms  max=  96.990 ms
+  Native        median=   73.673 ms  mean=   75.073 ms  stdev=   8.219 ms  IQR=  13.912 ms  min=  64.355 ms  max=  90.848 ms
+  Native improvement    median=   13.22%  mean=   12.24%  stdev=  10.82%  IQR=  14.58%
