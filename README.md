@@ -1,6 +1,5 @@
-A project for area 1, "SQL that saves you work" for the MariaDB student database projects, 2026-09.
+A project for area 1, ["SQL that saves you work"](https://mariadb.org/bachelor_hackathon_2026-09/) for the MariaDB student database projects, 2026-09.
 
-Project brief: https://mariadb.org/bachelor_hackathon_2026-09/
 # MariaDB Workbench: Permission Management and Reconciliation
 
 > **Start here:** use the [quick start](#2-quick-start) to launch the application, the [SQL learning path](#7-standalone-sql-examples) to understand the MariaDB features, and the [feature-to-evidence index](#feature-to-evidence-index) to trace each feature into its implementation, tests, and benchmarks. The [verified execution record](#verified-execution-evidence) documents the completed local run.
