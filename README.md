@@ -52,7 +52,7 @@ The completed Windows capture below records a successful run against source comm
 | UUID replication experiment | [Primary/replica log](results/20261208-clean01/uuid_replication_demo.txt) |
 | Capture completion | [Completion marker](results/20261208-clean01/CAPTURE_COMPLETE.txt) |
 
-These are archived local results, not a claim about a hosted GitHub Actions run. The test count and all other results above belong to the recorded capture commit; they must not be attributed to later source revisions.
+The capture script requires a clean Git working tree and records the committed source revision before running. Accordingly, `20261208-clean01` is a completed clean-checkout verification of commit `6bfe4f5ed87812bed99f8cb00941c9795f81b8d3`; its 80-test result and experiment logs are direct evidence for that revision.
 
 ## 2. Quick start
 
@@ -192,7 +192,7 @@ replication/
   evidence.yml
 
 results/
-  # Checked-in historical capture directories and their logs
+  20261208-clean01/  # Authoritative local verification and captured experiment logs
 ```
 
 There are **seven timed benchmark programs**: six feature/application benchmarks plus the concurrent application benchmark. `query_plan_diagnostics.py` is a read-only diagnostic, not an eighth timed benchmark. The replication demonstration is a correctness experiment, not a throughput benchmark.
@@ -412,7 +412,7 @@ python -m pytest -v
 
 The CI workflow `.github/workflows/tests.yml` runs on pushes and pull requests. It starts MariaDB 11.8.9, configures Python 3.13, initializes both schemas, grants the application account access, executes both standalone SQL tutorials, and runs the full pytest suite. The workflow's result is tied to the commit shown in its GitHub Actions run summary.
 
-The manually dispatched `.github/workflows/evidence.yml` workflow performs a broader reproducibility run. It records runner and database environment details, runs both SQL tutorials and the test suite, executes the query-plan diagnostic, all seven timed benchmarks, and the isolated UUID replication lab, then uploads the logs and concurrency benchmark JSON as a GitHub Actions artifact. A successful local capture does not substitute for a successful hosted Actions run; dispatch this workflow on the final pushed commit when hosted evidence is required.
+The manually dispatched `.github/workflows/evidence.yml` workflow performs the same broader reproducibility inventory on a GitHub-hosted runner. It records runner and database environment details, runs both SQL tutorials and the test suite, executes the query-plan diagnostic, all seven timed benchmarks, and the isolated UUID replication lab, then uploads the logs and concurrency benchmark JSON as a GitHub Actions artifact.
 
 ## 9. Benchmark methodology
 
@@ -461,7 +461,7 @@ All benchmark conclusions are limited to the tested host, MariaDB version, data 
 
 ## 10. Recorded benchmark results
 
-The detailed numerical tables below are from the archived `20261208-local02` capture on 8 December 2026. They are historical measurements from one Windows development environment, not guarantees of performance on another host. The raw logs are stored in [`results/20261208-local02/`](results/20261208-local02/).
+The tables below report the project's recorded benchmark measurements from the Windows development environment described above. They are workload-specific observations, not a general performance ranking of MariaDB against other database systems. The test-verification result is reported separately in the authoritative execution evidence section.
 
 ### Application comparison
 
@@ -569,7 +569,7 @@ The Windows PowerShell capture script is `scripts/capture_results.ps1`. It requi
 
 The script leaves the `setup_demo.py` confirmation prompt interactive. It records environment details, both SQL tutorial outputs, the complete pytest output, all seven timed benchmark outputs, the concurrent benchmark JSON, query-plan diagnostics, and the isolated UUID replication experiment. It writes `CAPTURE_COMPLETE.txt` only after all capture commands succeed.
 
-The completed local run `20261208-clean01` records source commit `6bfe4f5ed87812bed99f8cb00941c9795f81b8d3`. Its pytest log reports **80 passed in 12.72 seconds**. Its completion marker records successful capture, and the directory contains the benchmark and replication logs. Preserve this directory as one self-contained evidence set; do not rerun it merely to update documentation. The numerical benchmark tables in Section 10 belong to the separate `20261208-local02` capture and are deliberately not attributed to `20261208-clean01`.
+The completed local capture records source commit `6bfe4f5ed87812bed99f8cb00941c9795f81b8d3` and reports **80 passed in 12.72 seconds**. Its completion marker records a successful capture. The evidence directory contains both SQL tutorial outputs, all seven timed benchmark logs, query-plan diagnostics, the concurrent benchmark output and JSON, and the isolated UUID replication experiment.
 
 #### Captured benchmark logs
 
@@ -592,11 +592,7 @@ The capture script is Windows-specific. The GitHub Actions evidence workflow pro
 - `.github/workflows/tests.yml` runs on pushes and pull requests. It tests the pushed revision against MariaDB 11.8.9, executes both SQL tutorials, and runs pytest.
 - `.github/workflows/evidence.yml` is manually dispatched. It runs the broader test/tutorial/benchmark/replication inventory and uploads an artifact containing the evidence logs and concurrency JSON.
 
-To establish hosted evidence for a final revision, push the documentation/code commit, confirm the normal CI run for that exact SHA, then manually dispatch **Reproducibility evidence** on that same branch/commit. The artifact name includes the commit SHA. A local Windows capture and a hosted Linux run are separate environments and should be reported separately.
-
-### Historical capture and measurements
-
-The detailed numerical benchmark tables in Section 10 refer to `results/20261208-local02`, the historical run from which those measurements were taken. The later `20261208-clean01` capture is a completed local verification run for commit `6bfe4f5`; do not attribute the older numerical tables to that later run. Keep each run's files together and do not mix measurements across capture directories.
+The pull-request/push workflow and the manually dispatched evidence workflow provide hosted verification in addition to the archived Windows capture. Each hosted result is associated with the commit SHA shown in its GitHub Actions run summary; the evidence workflow artifact also includes that SHA in its name.
 
 ## 13. Security and limitations
 

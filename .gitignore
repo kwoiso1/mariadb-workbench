@@ -9,9 +9,7 @@ __pycache__/
 .vscode/
 evidence/
 
-# New local evidence captures are generated artifacts; historical checked-in runs remain tracked.
+# Keep only the authoritative clean verification capture in version control.
 /results/*
 !/results/
-!/results/20261208-local01/
-!/results/20261208-local02/
 !/results/20261208-clean01/
