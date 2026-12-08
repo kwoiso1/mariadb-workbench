@@ -1,0 +1,80 @@
+﻿Starting isolated MariaDB primary and replica containers...
+Replication threads: IO=Yes, SQL=Yes
+Created the UUID probe table on the primary; DDL is replicated.
+
+STATEMENT-format warning for UUIDv4():
+{'Level': 'Note', 'Code': 1592, 'Message': 'Unsafe statement written to the binary log using statement format since BINLOG_FORMAT = STATEMENT. Statement is unsafe because it uses a system function that may return a different value on the slave'}
+
+STATEMENT-format warning for UUIDv7():
+{'Level': 'Note', 'Code': 1592, 'Message': 'Unsafe statement written to the binary log using statement format since BINLOG_FORMAT = STATEMENT. Statement is unsafe because it uses a system function that may return a different value on the slave'}
+
+MIXED-format committed UUIDv4() row:
+  primary UUID: fec55edf-c113-4325-9242-fa2d59172d4c
+  replica UUID: fec55edf-c113-4325-9242-fa2d59172d4c
+  result: identical generated UUID replicated to the replica
+
+MIXED-format committed UUIDv7() row:
+  primary UUID: 01a2569c-3341-74d4-9e2b-502b74b2a8a7
+  replica UUID: 01a2569c-3341-74d4-9e2b-502b74b2a8a7
+  result: identical generated UUID replicated to the replica
+
+Primary binary-log configuration: {'log_bin': 1, 'binlog_format': 'MIXED'}
+Master status: {'File': 'mariadb-bin.000001', 'Position': 1557, 'Binlog_Do_DB': '', 'Binlog_Ignore_DB': ''}
+Recent binary-log event types:
+  Query: CREATE DATABASE replication_lab
+  Query: CREATE TABLE replication_lab.uuid_probe (
+                    id UUID NOT NULL DEFAULT UUID_v4(),
+                    label VARCHAR(80) NOT NULL,
+                    PRIMARY KEY (id),
+                    UNIQUE KEY uq_uuid_probe_label (label)
+                ) ENGINE=InnoDB
+  Table_map: table_id: 18 (replication_lab.uuid_probe)
+  Xid: COMMIT /* xid=42 */
+  Table_map: table_id: 18 (replication_lab.uuid_probe)
+  Xid: COMMIT /* xid=44 */
+
+Replication demo completed. The isolated containers remain running.
+Stop and remove this demo and its volumes with:
+  docker compose -f replication/compose.yaml --project-directory . -p mariadb-workbench-uuid-replication down --volumes
+python :  Container mariadb-workbench-uuid-replication-replica-1 Stopping 
+At C:\Users\kentw\Desktop\mariadb-workbench\scripts\capture_results.ps1:337 char:9
++         python scripts/replication_demo.py
++         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ( Container mari...ica-1 Stopping :String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ Container mariadb-workbench-uuid-replication-replica-1 Stopped 
+ Container mariadb-workbench-uuid-replication-replica-1 Removing 
+ Container mariadb-workbench-uuid-replication-replica-1 Removed 
+ Container mariadb-workbench-uuid-replication-primary-1 Stopping 
+ Container mariadb-workbench-uuid-replication-primary-1 Stopped 
+ Container mariadb-workbench-uuid-replication-primary-1 Removing 
+ Container mariadb-workbench-uuid-replication-primary-1 Removed 
+ Volume mariadb-workbench-uuid-replication_replication_primary_data Removing 
+ Network mariadb-workbench-uuid-replication_default Removing 
+ Volume mariadb-workbench-uuid-replication_replication_replica_data Removing 
+ Volume mariadb-workbench-uuid-replication_replication_primary_data Removed 
+ Volume mariadb-workbench-uuid-replication_replication_replica_data Removed 
+ Network mariadb-workbench-uuid-replication_default Removed 
+ Network mariadb-workbench-uuid-replication_default Creating 
+ Volume mariadb-workbench-uuid-replication_replication_replica_data Creating 
+ Network mariadb-workbench-uuid-replication_default Creating 
+ Volume mariadb-workbench-uuid-replication_replication_primary_data Creating 
+ Volume mariadb-workbench-uuid-replication_replication_primary_data Creating 
+ Volume mariadb-workbench-uuid-replication_replication_replica_data Creating 
+ Volume mariadb-workbench-uuid-replication_replication_primary_data Created 
+ Volume mariadb-workbench-uuid-replication_replication_primary_data Created 
+ Volume mariadb-workbench-uuid-replication_replication_replica_data Created 
+ Volume mariadb-workbench-uuid-replication_replication_replica_data Created 
+ Network mariadb-workbench-uuid-replication_default Created 
+ Network mariadb-workbench-uuid-replication_default Created 
+ Container mariadb-workbench-uuid-replication-primary-1 Creating 
+ Container mariadb-workbench-uuid-replication-primary-1 Created 
+ Container mariadb-workbench-uuid-replication-replica-1 Creating 
+ Container mariadb-workbench-uuid-replication-replica-1 Created 
+ Container mariadb-workbench-uuid-replication-primary-1 Starting 
+ Container mariadb-workbench-uuid-replication-primary-1 Started 
+ Container mariadb-workbench-uuid-replication-primary-1 Waiting 
+ Container mariadb-workbench-uuid-replication-primary-1 Healthy 
+ Container mariadb-workbench-uuid-replication-replica-1 Starting 
+ Container mariadb-workbench-uuid-replication-replica-1 Started 

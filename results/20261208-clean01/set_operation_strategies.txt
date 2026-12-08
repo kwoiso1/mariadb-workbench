@@ -1,0 +1,121 @@
+﻿SET-OPERATION STRATEGY BENCHMARK
+Sizes: (100, 1000, 5000, 10000); overlaps: ('identical', 'high_overlap', 'low_overlap', 'disjoint')
+Measured rounds: 25; warmups: 5
+One native-schema session; setup and correctness checks excluded.
+Python baseline: two SELECTs, fetch both sets, compare in Python.
+Grouped strategy: one UNION ALL/GROUP BY query.
+Set-operator strategy: EXCEPT, EXCEPT, and INTERSECT queries.
+
+SIZE=100 OVERLAP=identical SHARED=100
+  python_sets        median=3.162 ms mean=3.390 ms stdev=0.696 ms IQR=0.643 ms min=2.798 ms max=5.520 ms
+  union_group        median=2.561 ms mean=2.641 ms stdev=0.383 ms IQR=0.541 ms min=2.261 ms max=3.916 ms
+    vs Python: paired median=+21.51% mean=+20.93% stdev=9.22%
+  except_intersect   median=4.655 ms mean=5.077 ms stdev=0.881 ms IQR=0.990 ms min=4.352 ms max=7.604 ms
+    vs Python: paired median=-53.24% mean=-51.38% stdev=17.17%
+
+SIZE=100 OVERLAP=high_overlap SHARED=90
+  python_sets        median=3.081 ms mean=3.188 ms stdev=0.251 ms IQR=0.431 ms min=2.897 ms max=3.759 ms
+  union_group        median=2.439 ms mean=2.455 ms stdev=0.174 ms IQR=0.273 ms min=2.222 ms max=2.840 ms
+    vs Python: paired median=+23.78% mean=+22.65% stdev=6.80%
+  except_intersect   median=4.805 ms mean=4.867 ms stdev=0.298 ms IQR=0.365 ms min=4.444 ms max=5.495 ms
+    vs Python: paired median=-55.78% mean=-53.16% stdev=9.91%
+
+SIZE=100 OVERLAP=low_overlap SHARED=10
+  python_sets        median=3.835 ms mean=3.951 ms stdev=0.951 ms IQR=1.139 ms min=2.921 ms max=6.880 ms
+  union_group        median=3.675 ms mean=3.946 ms stdev=0.750 ms IQR=1.224 ms min=3.104 ms max=5.761 ms
+    vs Python: paired median=-2.17% mean=-1.72% stdev=14.73%
+  except_intersect   median=6.466 ms mean=6.817 ms stdev=1.283 ms IQR=1.528 ms min=5.203 ms max=9.694 ms
+    vs Python: paired median=-78.15% mean=-75.63% stdev=22.88%
+
+SIZE=100 OVERLAP=disjoint SHARED=0
+  python_sets        median=3.085 ms mean=3.203 ms stdev=0.587 ms IQR=0.240 ms min=2.883 ms max=5.929 ms
+  union_group        median=2.915 ms mean=3.024 ms stdev=0.333 ms IQR=0.249 ms min=2.746 ms max=4.203 ms
+    vs Python: paired median=+2.89% mean=+4.12% stdev=12.23%
+  except_intersect   median=5.102 ms mean=5.186 ms stdev=0.354 ms IQR=0.361 ms min=4.833 ms max=6.292 ms
+    vs Python: paired median=-66.26% mean=-64.47% stdev=17.37%
+
+SIZE=1000 OVERLAP=identical SHARED=1000
+  python_sets        median=9.720 ms mean=10.221 ms stdev=1.448 ms IQR=0.791 ms min=9.083 ms max=15.119 ms
+  union_group        median=10.917 ms mean=11.224 ms stdev=0.814 ms IQR=0.943 ms min=10.484 ms max=14.159 ms
+    vs Python: paired median=-12.29% mean=-10.84% stdev=9.23%
+  except_intersect   median=14.836 ms mean=15.247 ms stdev=1.269 ms IQR=1.135 ms min=13.909 ms max=18.676 ms
+    vs Python: paired median=-55.23% mean=-51.02% stdev=17.29%
+
+SIZE=1000 OVERLAP=high_overlap SHARED=900
+  python_sets        median=9.702 ms mean=9.996 ms stdev=0.815 ms IQR=0.773 ms min=9.085 ms max=12.408 ms
+  union_group        median=14.046 ms mean=14.617 ms stdev=1.374 ms IQR=1.198 ms min=13.241 ms max=18.488 ms
+    vs Python: paired median=-46.85% mean=-46.70% stdev=13.70%
+  except_intersect   median=17.430 ms mean=17.851 ms stdev=1.747 ms IQR=0.930 ms min=16.266 ms max=25.271 ms
+    vs Python: paired median=-80.47% mean=-79.53% stdev=21.71%
+
+SIZE=1000 OVERLAP=low_overlap SHARED=100
+  python_sets        median=9.982 ms mean=10.506 ms stdev=1.468 ms IQR=0.896 ms min=9.387 ms max=16.477 ms
+  union_group        median=17.559 ms mean=18.172 ms stdev=1.664 ms IQR=2.106 ms min=16.094 ms max=22.082 ms
+    vs Python: paired median=-73.22% mean=-74.38% stdev=16.80%
+  except_intersect   median=19.335 ms mean=19.627 ms stdev=1.304 ms IQR=1.773 ms min=17.990 ms max=24.012 ms
+    vs Python: paired median=-91.84% mean=-89.27% stdev=21.86%
+
+SIZE=1000 OVERLAP=disjoint SHARED=0
+  python_sets        median=10.793 ms mean=11.068 ms stdev=1.005 ms IQR=0.962 ms min=9.888 ms max=14.039 ms
+  union_group        median=17.761 ms mean=18.115 ms stdev=1.253 ms IQR=1.024 ms min=16.819 ms max=22.444 ms
+    vs Python: paired median=-63.86% mean=-64.52% stdev=14.11%
+  except_intersect   median=18.983 ms mean=19.667 ms stdev=2.023 ms IQR=1.727 ms min=17.489 ms max=26.232 ms
+    vs Python: paired median=-78.51% mean=-79.05% stdev=23.99%
+
+SIZE=5000 OVERLAP=identical SHARED=5000
+  python_sets        median=39.823 ms mean=41.370 ms stdev=3.602 ms IQR=5.532 ms min=37.138 ms max=50.793 ms
+  union_group        median=52.077 ms mean=54.323 ms stdev=6.831 ms IQR=3.891 ms min=49.233 ms max=77.896 ms
+    vs Python: paired median=-31.27% mean=-32.17% stdev=19.93%
+  except_intersect   median=61.839 ms mean=64.133 ms stdev=5.602 ms IQR=4.611 ms min=59.249 ms max=84.127 ms
+    vs Python: paired median=-54.98% mean=-56.17% stdev=19.56%
+
+SIZE=5000 OVERLAP=high_overlap SHARED=4500
+  python_sets        median=40.705 ms mean=44.362 ms stdev=12.671 ms IQR=4.890 ms min=37.689 ms max=102.899 ms
+  union_group        median=67.401 ms mean=69.047 ms stdev=4.688 ms IQR=4.858 ms min=64.602 ms max=84.662 ms
+    vs Python: paired median=-64.45% mean=-60.53% stdev=19.19%
+  except_intersect   median=72.135 ms mean=74.622 ms stdev=6.790 ms IQR=5.432 ms min=69.195 ms max=102.071 ms
+    vs Python: paired median=-78.74% mean=-74.94% stdev=30.14%
+
+SIZE=5000 OVERLAP=low_overlap SHARED=500
+  python_sets        median=42.811 ms mean=43.293 ms stdev=3.161 ms IQR=3.133 ms min=39.302 ms max=53.522 ms
+  union_group        median=84.987 ms mean=92.412 ms stdev=22.599 ms IQR=13.103 ms min=80.659 ms max=193.304 ms
+    vs Python: paired median=-100.18% mean=-113.30% stdev=43.96%
+  except_intersect   median=82.782 ms mean=82.970 ms stdev=5.437 ms IQR=8.001 ms min=76.573 ms max=94.594 ms
+    vs Python: paired median=-90.49% mean=-92.21% stdev=14.25%
+
+SIZE=5000 OVERLAP=disjoint SHARED=0
+  python_sets        median=43.974 ms mean=44.108 ms stdev=3.203 ms IQR=4.109 ms min=39.586 ms max=52.657 ms
+  union_group        median=83.235 ms mean=85.049 ms stdev=5.296 ms IQR=8.619 ms min=79.214 ms max=96.110 ms
+    vs Python: paired median=-88.89% mean=-94.10% stdev=21.78%
+  except_intersect   median=81.083 ms mean=82.536 ms stdev=5.752 ms IQR=9.032 ms min=76.386 ms max=101.200 ms
+    vs Python: paired median=-92.41% mean=-87.94% stdev=17.29%
+
+SIZE=10000 OVERLAP=identical SHARED=10000
+  python_sets        median=78.653 ms mean=79.384 ms stdev=6.105 ms IQR=7.472 ms min=70.563 ms max=99.169 ms
+  union_group        median=120.829 ms mean=121.945 ms stdev=5.777 ms IQR=6.999 ms min=113.337 ms max=139.946 ms
+    vs Python: paired median=-53.82% mean=-54.36% stdev=12.78%
+  except_intersect   median=136.982 ms mean=138.413 ms stdev=5.820 ms IQR=6.853 ms min=129.960 ms max=154.753 ms
+    vs Python: paired median=-74.00% mean=-75.33% stdev=15.05%
+
+SIZE=10000 OVERLAP=high_overlap SHARED=9000
+  python_sets        median=85.642 ms mean=87.949 ms stdev=9.945 ms IQR=15.546 ms min=75.171 ms max=109.336 ms
+  union_group        median=121.468 ms mean=128.795 ms stdev=14.664 ms IQR=25.704 ms min=113.040 ms max=159.961 ms
+    vs Python: paired median=-50.28% mean=-47.29% stdev=15.75%
+  except_intersect   median=141.541 ms mean=151.804 ms stdev=20.660 ms IQR=27.288 ms min=129.570 ms max=208.178 ms
+    vs Python: paired median=-78.40% mean=-73.23% stdev=18.81%
+
+SIZE=10000 OVERLAP=low_overlap SHARED=1000
+  python_sets        median=82.949 ms mean=84.146 ms stdev=5.453 ms IQR=7.284 ms min=78.006 ms max=101.574 ms
+  union_group        median=227.071 ms mean=230.185 ms stdev=11.564 ms IQR=11.110 ms min=219.538 ms max=276.058 ms
+    vs Python: paired median=-174.61% mean=-174.67% stdev=22.93%
+  except_intersect   median=192.295 ms mean=195.531 ms stdev=9.610 ms IQR=10.343 ms min=183.165 ms max=215.840 ms
+    vs Python: paired median=-131.37% mean=-133.32% stdev=19.17%
+
+SIZE=10000 OVERLAP=disjoint SHARED=0
+  python_sets        median=82.481 ms mean=83.722 ms stdev=4.823 ms IQR=6.476 ms min=76.472 ms max=94.772 ms
+  union_group        median=172.728 ms mean=175.103 ms stdev=7.273 ms IQR=13.299 ms min=164.965 ms max=187.259 ms
+    vs Python: paired median=-108.97% mean=-109.95% stdev=16.80%
+  except_intersect   median=164.574 ms mean=169.319 ms stdev=13.614 ms IQR=13.149 ms min=155.913 ms max=210.555 ms
+    vs Python: paired median=-96.54% mean=-103.10% stdev=22.55%
+
+SET-OPERATION STRATEGY BENCHMARK COMPLETE

@@ -1,0 +1,2 @@
+﻿ mariadb-workbench Copying C:\msys64\tmp\mariadb-environment-8f1ca927cb3f46589ec8c997af3ec7fa.sql to mariadb-workbench:/tmp/mariadb-environment.sql
+ mariadb-workbench Copied C:\msys64\tmp\mariadb-environment-8f1ca927cb3f46589ec8c997af3ec7fa.sql to mariadb-workbench:/tmp/mariadb-environment.sql

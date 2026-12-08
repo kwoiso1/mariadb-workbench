@@ -1,0 +1,2 @@
+﻿ mariadb-workbench Copying sql/comparison_tutorial.sql to mariadb-workbench:/tmp/mariadb-workbench-comparison-tutorial.sql
+ mariadb-workbench Copied sql/comparison_tutorial.sql to mariadb-workbench:/tmp/mariadb-workbench-comparison-tutorial.sql

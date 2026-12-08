@@ -1,0 +1,266 @@
+﻿MariaDB: 11.8.9-MariaDB-ubu2404
+Principal: alice
+Plans are estimates from EXPLAIN; query execution is not timed.
+
+--- Grouped UNION ALL comparison ---
+{
+  "query_block": {
+    "select_id": 1,
+    "cost": 0.014078556,
+    "nested_loop": [
+      {
+        "read_sorted_file": {
+          "filesort": {
+            "sort_key": "classified.`value`",
+            "table": {
+              "table_name": "<derived4>",
+              "access_type": "ALL",
+              "loops": 1,
+              "rows": 6,
+              "cost": 0.010268108,
+              "filtered": 100,
+              "materialized": {
+                "query_block": {
+                  "select_id": 4,
+                  "cost": 0.014078556,
+                  "filesort": {
+                    "sort_key": "combined.`value`",
+                    "temporary_table": {
+                      "nested_loop": [
+                        {
+                          "table": {
+                            "table_name": "<derived2>",
+                            "access_type": "ALL",
+                            "loops": 1,
+                            "rows": 6,
+                            "cost": 0.010268108,
+                            "filtered": 100,
+                            "materialized": {
+                              "query_block": {
+                                "union_result": {
+                                  "query_specifications": [
+                                    {
+                                      "query_block": {
+                                        "select_id": 2,
+                                        "cost": 0.00222153,
+                                        "nested_loop": [
+                                          {
+                                            "table": {
+                                              "table_name": "desired_permissions",
+                                              "access_type": "ref",
+                                              "possible_keys": [
+                                                "PRIMARY"
+                                              ],
+                                              "key": "PRIMARY",
+                                              "key_length": "16",
+                                              "used_key_parts": [
+                                                "principal_id"
+                                              ],
+                                              "ref": [
+                                                "const"
+                                              ],
+                                              "loops": 1,
+                                              "rows": 3,
+                                              "cost": 0.00222153,
+                                              "filtered": 100,
+                                              "attached_condition": "desired_permissions.principal_id = uuid'e8aee3e5-c661-41fe-b3d2-08a6cdf41993'"
+                                            }
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    {
+                                      "query_block": {
+                                        "select_id": 3,
+                                        "operation": "UNION",
+                                        "cost": 0.00222153,
+                                        "nested_loop": [
+                                          {
+                                            "table": {
+                                              "table_name": "effective_permissions",
+                                              "access_type": "ref",
+                                              "possible_keys": [
+                                                "PRIMARY"
+                                              ],
+                                              "key": "PRIMARY",
+                                              "key_length": "16",
+                                              "used_key_parts": [
+                                                "principal_id"
+                                              ],
+                                              "ref": [
+                                                "const"
+                                              ],
+                                              "loops": 1,
+                                              "rows": 3,
+                                              "cost": 0.00222153,
+                                              "filtered": 100,
+                                              "attached_condition": "effective_permissions.principal_id = uuid'e8aee3e5-c661-41fe-b3d2-08a6cdf41993'"
+                                            }
+                                          }
+                                        ]
+                                      }
+                                    }
+                                  ]
+                                }
+                              }
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  }
+}
+
+--- INTERSECT unchanged-permission query ---
+{
+  "query_block": {
+    "union_result": {
+      "table_name": "<intersect1,2>",
+      "access_type": "ALL",
+      "query_specifications": [
+        {
+          "query_block": {
+            "select_id": 1,
+            "cost": 0.00222153,
+            "nested_loop": [
+              {
+                "table": {
+                  "table_name": "desired_permissions",
+                  "access_type": "ref",
+                  "possible_keys": [
+                    "PRIMARY"
+                  ],
+                  "key": "PRIMARY",
+                  "key_length": "16",
+                  "used_key_parts": [
+                    "principal_id"
+                  ],
+                  "ref": [
+                    "const"
+                  ],
+                  "loops": 1,
+                  "rows": 3,
+                  "cost": 0.00222153,
+                  "filtered": 100,
+                  "attached_condition": "desired_permissions.principal_id = uuid'e8aee3e5-c661-41fe-b3d2-08a6cdf41993'"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "query_block": {
+            "select_id": 2,
+            "operation": "INTERSECT",
+            "cost": 0.00222153,
+            "nested_loop": [
+              {
+                "table": {
+                  "table_name": "effective_permissions",
+                  "access_type": "ref",
+                  "possible_keys": [
+                    "PRIMARY"
+                  ],
+                  "key": "PRIMARY",
+                  "key_length": "16",
+                  "used_key_parts": [
+                    "principal_id"
+                  ],
+                  "ref": [
+                    "const"
+                  ],
+                  "loops": 1,
+                  "rows": 3,
+                  "cost": 0.00222153,
+                  "filtered": 100,
+                  "attached_condition": "effective_permissions.principal_id = uuid'e8aee3e5-c661-41fe-b3d2-08a6cdf41993'"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}
+
+--- EXCEPT missing-permission query ---
+{
+  "query_block": {
+    "union_result": {
+      "table_name": "<except1,2>",
+      "access_type": "ALL",
+      "query_specifications": [
+        {
+          "query_block": {
+            "select_id": 1,
+            "cost": 0.00222153,
+            "nested_loop": [
+              {
+                "table": {
+                  "table_name": "desired_permissions",
+                  "access_type": "ref",
+                  "possible_keys": [
+                    "PRIMARY"
+                  ],
+                  "key": "PRIMARY",
+                  "key_length": "16",
+                  "used_key_parts": [
+                    "principal_id"
+                  ],
+                  "ref": [
+                    "const"
+                  ],
+                  "loops": 1,
+                  "rows": 3,
+                  "cost": 0.00222153,
+                  "filtered": 100,
+                  "attached_condition": "desired_permissions.principal_id = uuid'e8aee3e5-c661-41fe-b3d2-08a6cdf41993'"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "query_block": {
+            "select_id": 2,
+            "operation": "EXCEPT",
+            "cost": 0.00222153,
+            "nested_loop": [
+              {
+                "table": {
+                  "table_name": "effective_permissions",
+                  "access_type": "ref",
+                  "possible_keys": [
+                    "PRIMARY"
+                  ],
+                  "key": "PRIMARY",
+                  "key_length": "16",
+                  "used_key_parts": [
+                    "principal_id"
+                  ],
+                  "ref": [
+                    "const"
+                  ],
+                  "loops": 1,
+                  "rows": 3,
+                  "cost": 0.00222153,
+                  "filtered": 100,
+                  "attached_condition": "effective_permissions.principal_id = uuid'e8aee3e5-c661-41fe-b3d2-08a6cdf41993'"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

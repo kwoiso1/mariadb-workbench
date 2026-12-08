@@ -1,0 +1,705 @@
+﻿===========================================================================
+APPLICATION SET OPERATIONS BENCHMARK
+===========================================================================
+Dataset sizes:       (100, 1000, 5000)
+Overlap scenarios:   ['identical', 'high_overlap', 'low_overlap', 'disjoint']
+Measured pairs:      25
+Warm-up pairs:       5
+Execution order:     Alternating
+Reconciliation prep: Both databases reset before each pair
+
+Implementations:
+  Conventional: app.conventional
+  Native:       app.native
+
+Preparing identical datasets...
+  Size=  100, overlap=identical   , shared=100
+  Size=  100, overlap=high_overlap, shared=90
+  Size=  100, overlap=low_overlap , shared=10
+  Size=  100, overlap=disjoint    , shared=0
+  Size= 1000, overlap=identical   , shared=1000
+  Size= 1000, overlap=high_overlap, shared=900
+  Size= 1000, overlap=low_overlap , shared=100
+  Size= 1000, overlap=disjoint    , shared=0
+  Size= 5000, overlap=identical   , shared=5000
+  Size= 5000, overlap=high_overlap, shared=4500
+  Size= 5000, overlap=low_overlap , shared=500
+  Size= 5000, overlap=disjoint    , shared=0
+
+===========================================================================
+SIZE=100 | OVERLAP=identical | SHARED=100
+===========================================================================
+
+  SHOW PERMISSIONS
+  ----------------------------------------------------------------------
+  Conventional   median=   50.585 ms  mean=   53.783 ms
+                 stdev=    9.573 ms  IQR=   16.212 ms
+                 min=   43.350 ms  max=   79.533 ms
+  Native         median=   50.400 ms  mean=   52.262 ms
+                 stdev=    9.105 ms  IQR=   15.422 ms
+                 min=   42.943 ms  max=   76.670 ms
+
+  Native was 3.4% faster by median paired improvement
+  Mean paired improvement:   0.81%
+  Paired improvement IQR:    19.75%
+  Paired improvement stdev:  20.12%
+
+  Application database activity:
+    Conventional:
+      Cursor execute calls:     3
+      Cursor executemany calls: 0
+      Total cursor calls:       3
+      Rows fetched:             201
+    Native:
+      Cursor execute calls:     2
+      Cursor executemany calls: 0
+      Total cursor calls:       2
+      Rows fetched:             101
+
+  RECONCILIATION
+  ----------------------------------------------------------------------
+  Conventional   median=   63.870 ms  mean=   62.764 ms
+                 stdev=    8.919 ms  IQR=   14.992 ms
+                 min=   49.176 ms  max=   81.671 ms
+  Native         median=   64.028 ms  mean=   64.790 ms
+                 stdev=   10.177 ms  IQR=   17.059 ms
+                 min=   49.311 ms  max=   89.965 ms
+
+  Conventional was 5.3% faster by median paired improvement
+  Mean paired improvement:   -5.00%
+  Paired improvement IQR:    16.87%
+  Paired improvement stdev:  20.53%
+
+  Application database activity:
+    Conventional:
+      Cursor execute calls:     4
+      Cursor executemany calls: 0
+      Total cursor calls:       4
+      Rows fetched:             201
+    Native:
+      Cursor execute calls:     5
+      Cursor executemany calls: 0
+      Total cursor calls:       5
+      Rows fetched:             102
+
+===========================================================================
+SIZE=100 | OVERLAP=high_overlap | SHARED=90
+===========================================================================
+
+  SHOW PERMISSIONS
+  ----------------------------------------------------------------------
+  Conventional   median=   49.063 ms  mean=   51.283 ms
+                 stdev=    7.877 ms  IQR=    9.093 ms
+                 min=   43.449 ms  max=   68.258 ms
+  Native         median=   50.634 ms  mean=   51.587 ms
+                 stdev=    7.679 ms  IQR=   12.167 ms
+                 min=   42.662 ms  max=   74.436 ms
+
+  Conventional was 1.2% faster by median paired improvement
+  Mean paired improvement:   -3.01%
+  Paired improvement IQR:    30.13%
+  Paired improvement stdev:  23.14%
+
+  Application database activity:
+    Conventional:
+      Cursor execute calls:     3
+      Cursor executemany calls: 0
+      Total cursor calls:       3
+      Rows fetched:             201
+    Native:
+      Cursor execute calls:     2
+      Cursor executemany calls: 0
+      Total cursor calls:       2
+      Rows fetched:             111
+
+  RECONCILIATION
+  ----------------------------------------------------------------------
+  Conventional   median=   66.384 ms  mean=   67.130 ms
+                 stdev=   11.360 ms  IQR=   16.131 ms
+                 min=   53.502 ms  max=   94.371 ms
+  Native         median=   64.796 ms  mean=   64.917 ms
+                 stdev=    8.966 ms  IQR=   12.472 ms
+                 min=   51.628 ms  max=   85.176 ms
+
+  Conventional was 0.3% faster by median paired improvement
+  Mean paired improvement:   0.92%
+  Paired improvement IQR:    26.67%
+  Paired improvement stdev:  19.84%
+
+  Application database activity:
+    Conventional:
+      Cursor execute calls:     7
+      Cursor executemany calls: 1
+      Total cursor calls:       8
+      Rows fetched:             221
+    Native:
+      Cursor execute calls:     5
+      Cursor executemany calls: 0
+      Total cursor calls:       5
+      Rows fetched:             112
+
+===========================================================================
+SIZE=100 | OVERLAP=low_overlap | SHARED=10
+===========================================================================
+
+  SHOW PERMISSIONS
+  ----------------------------------------------------------------------
+  Conventional   median=   48.066 ms  mean=   50.250 ms
+                 stdev=    7.718 ms  IQR=   12.599 ms
+                 min=   41.978 ms  max=   67.567 ms
+  Native         median=   51.989 ms  mean=   53.494 ms
+                 stdev=    8.980 ms  IQR=   15.403 ms
+                 min=   41.885 ms  max=   74.148 ms
+
+  Conventional was 3.5% faster by median paired improvement
+  Mean paired improvement:   -7.44%
+  Paired improvement IQR:    16.96%
+  Paired improvement stdev:  16.68%
+
+  Application database activity:
+    Conventional:
+      Cursor execute calls:     3
+      Cursor executemany calls: 0
+      Total cursor calls:       3
+      Rows fetched:             201
+    Native:
+      Cursor execute calls:     2
+      Cursor executemany calls: 0
+      Total cursor calls:       2
+      Rows fetched:             191
+
+  RECONCILIATION
+  ----------------------------------------------------------------------
+  Conventional   median=   74.135 ms  mean=   74.010 ms
+                 stdev=    8.762 ms  IQR=    7.080 ms
+                 min=   59.467 ms  max=   91.780 ms
+  Native         median=   64.365 ms  mean=   66.993 ms
+                 stdev=    9.092 ms  IQR=    9.903 ms
+                 min=   52.089 ms  max=   94.866 ms
+
+  Native was 12.4% faster by median paired improvement
+  Mean paired improvement:   8.58%
+  Paired improvement IQR:    18.90%
+  Paired improvement stdev:  14.51%
+
+  Application database activity:
+    Conventional:
+      Cursor execute calls:     7
+      Cursor executemany calls: 1
+      Total cursor calls:       8
+      Rows fetched:             381
+    Native:
+      Cursor execute calls:     5
+      Cursor executemany calls: 0
+      Total cursor calls:       5
+      Rows fetched:             192
+
+===========================================================================
+SIZE=100 | OVERLAP=disjoint | SHARED=0
+===========================================================================
+
+  SHOW PERMISSIONS
+  ----------------------------------------------------------------------
+  Conventional   median=   44.365 ms  mean=   49.256 ms
+                 stdev=    8.404 ms  IQR=    7.249 ms
+                 min=   42.123 ms  max=   76.760 ms
+  Native         median=   51.153 ms  mean=   52.654 ms
+                 stdev=    8.093 ms  IQR=   17.104 ms
+                 min=   42.556 ms  max=   64.807 ms
+
+  Conventional was 4.1% faster by median paired improvement
+  Mean paired improvement:   -8.64%
+  Paired improvement IQR:    20.36%
+  Paired improvement stdev:  19.39%
+
+  Application database activity:
+    Conventional:
+      Cursor execute calls:     3
+      Cursor executemany calls: 0
+      Total cursor calls:       3
+      Rows fetched:             201
+    Native:
+      Cursor execute calls:     2
+      Cursor executemany calls: 0
+      Total cursor calls:       2
+      Rows fetched:             201
+
+  RECONCILIATION
+  ----------------------------------------------------------------------
+  Conventional   median=   65.283 ms  mean=   68.126 ms
+                 stdev=    9.302 ms  IQR=    8.972 ms
+                 min=   58.279 ms  max=   90.419 ms
+  Native         median=   64.640 ms  mean=   63.425 ms
+                 stdev=    9.161 ms  IQR=   18.129 ms
+                 min=   51.510 ms  max=   77.422 ms
+
+  Native was 9.6% faster by median paired improvement
+  Mean paired improvement:   5.62%
+  Paired improvement IQR:    26.60%
+  Paired improvement stdev:  16.95%
+
+  Application database activity:
+    Conventional:
+      Cursor execute calls:     7
+      Cursor executemany calls: 1
+      Total cursor calls:       8
+      Rows fetched:             401
+    Native:
+      Cursor execute calls:     5
+      Cursor executemany calls: 0
+      Total cursor calls:       5
+      Rows fetched:             202
+
+===========================================================================
+SIZE=1000 | OVERLAP=identical | SHARED=1000
+===========================================================================
+
+  SHOW PERMISSIONS
+  ----------------------------------------------------------------------
+  Conventional   median=   56.334 ms  mean=   60.444 ms
+                 stdev=    9.791 ms  IQR=   14.390 ms
+                 min=   50.709 ms  max=   83.031 ms
+  Native         median=   54.559 ms  mean=   58.555 ms
+                 stdev=    8.233 ms  IQR=   10.748 ms
+                 min=   49.803 ms  max=   76.404 ms
+
+  Native was 1.3% faster by median paired improvement
+  Mean paired improvement:   1.28%
+  Paired improvement IQR:    23.84%
+  Paired improvement stdev:  18.37%
+
+  Application database activity:
+    Conventional:
+      Cursor execute calls:     3
+      Cursor executemany calls: 0
+      Total cursor calls:       3
+      Rows fetched:             2001
+    Native:
+      Cursor execute calls:     2
+      Cursor executemany calls: 0
+      Total cursor calls:       2
+      Rows fetched:             1001
+
+  RECONCILIATION
+  ----------------------------------------------------------------------
+  Conventional   median=   67.703 ms  mean=   66.169 ms
+                 stdev=    8.077 ms  IQR=   13.802 ms
+                 min=   56.458 ms  max=   80.483 ms
+  Native         median=   76.686 ms  mean=   74.996 ms
+                 stdev=    9.534 ms  IQR=   18.990 ms
+                 min=   62.288 ms  max=   88.663 ms
+
+  Conventional was 12.7% faster by median paired improvement
+  Mean paired improvement:   -14.90%
+  Paired improvement IQR:    22.81%
+  Paired improvement stdev:  19.69%
+
+  Application database activity:
+    Conventional:
+      Cursor execute calls:     4
+      Cursor executemany calls: 0
+      Total cursor calls:       4
+      Rows fetched:             2001
+    Native:
+      Cursor execute calls:     5
+      Cursor executemany calls: 0
+      Total cursor calls:       5
+      Rows fetched:             1002
+
+===========================================================================
+SIZE=1000 | OVERLAP=high_overlap | SHARED=900
+===========================================================================
+
+  SHOW PERMISSIONS
+  ----------------------------------------------------------------------
+  Conventional   median=   60.884 ms  mean=   62.345 ms
+                 stdev=    8.624 ms  IQR=    9.949 ms
+                 min=   50.743 ms  max=   80.277 ms
+  Native         median=   57.246 ms  mean=   60.153 ms
+                 stdev=    8.049 ms  IQR=   11.420 ms
+                 min=   52.202 ms  max=   78.052 ms
+
+  Native was 0.9% faster by median paired improvement
+  Mean paired improvement:   1.43%
+  Paired improvement IQR:    26.48%
+  Paired improvement stdev:  20.94%
+
+  Application database activity:
+    Conventional:
+      Cursor execute calls:     3
+      Cursor executemany calls: 0
+      Total cursor calls:       3
+      Rows fetched:             2001
+    Native:
+      Cursor execute calls:     2
+      Cursor executemany calls: 0
+      Total cursor calls:       2
+      Rows fetched:             1101
+
+  RECONCILIATION
+  ----------------------------------------------------------------------
+  Conventional   median=   79.393 ms  mean=   83.141 ms
+                 stdev=   10.195 ms  IQR=   12.467 ms
+                 min=   69.284 ms  max=  101.512 ms
+  Native         median=   77.215 ms  mean=   76.898 ms
+                 stdev=    7.046 ms  IQR=   12.499 ms
+                 min=   66.283 ms  max=   89.902 ms
+
+  Native was 5.0% faster by median paired improvement
+  Mean paired improvement:   6.53%
+  Paired improvement IQR:    13.71%
+  Paired improvement stdev:  11.44%
+
+  Application database activity:
+    Conventional:
+      Cursor execute calls:     7
+      Cursor executemany calls: 1
+      Total cursor calls:       8
+      Rows fetched:             2201
+    Native:
+      Cursor execute calls:     5
+      Cursor executemany calls: 0
+      Total cursor calls:       5
+      Rows fetched:             1102
+
+===========================================================================
+SIZE=1000 | OVERLAP=low_overlap | SHARED=100
+===========================================================================
+
+  SHOW PERMISSIONS
+  ----------------------------------------------------------------------
+  Conventional   median=   59.909 ms  mean=   63.678 ms
+                 stdev=   11.355 ms  IQR=   16.091 ms
+                 min=   51.670 ms  max=   97.918 ms
+  Native         median=   64.147 ms  mean=   66.045 ms
+                 stdev=   10.333 ms  IQR=   11.786 ms
+                 min=   54.919 ms  max=   95.282 ms
+
+  Conventional was 7.1% faster by median paired improvement
+  Mean paired improvement:   -5.80%
+  Paired improvement IQR:    17.22%
+  Paired improvement stdev:  19.92%
+
+  Application database activity:
+    Conventional:
+      Cursor execute calls:     3
+      Cursor executemany calls: 0
+      Total cursor calls:       3
+      Rows fetched:             2001
+    Native:
+      Cursor execute calls:     2
+      Cursor executemany calls: 0
+      Total cursor calls:       2
+      Rows fetched:             1901
+
+  RECONCILIATION
+  ----------------------------------------------------------------------
+  Conventional   median=  136.997 ms  mean=  136.986 ms
+                 stdev=   10.256 ms  IQR=   12.027 ms
+                 min=  123.132 ms  max=  160.576 ms
+  Native         median=   89.323 ms  mean=   90.721 ms
+                 stdev=   14.071 ms  IQR=   15.178 ms
+                 min=   74.666 ms  max=  131.584 ms
+
+  Native was 36.2% faster by median paired improvement
+  Mean paired improvement:   33.52%
+  Paired improvement IQR:    11.94%
+  Paired improvement stdev:  10.79%
+
+  Application database activity:
+    Conventional:
+      Cursor execute calls:     7
+      Cursor executemany calls: 1
+      Total cursor calls:       8
+      Rows fetched:             3801
+    Native:
+      Cursor execute calls:     5
+      Cursor executemany calls: 0
+      Total cursor calls:       5
+      Rows fetched:             1902
+
+===========================================================================
+SIZE=1000 | OVERLAP=disjoint | SHARED=0
+===========================================================================
+
+  SHOW PERMISSIONS
+  ----------------------------------------------------------------------
+  Conventional   median=   56.341 ms  mean=   60.866 ms
+                 stdev=    9.746 ms  IQR=   14.772 ms
+                 min=   50.860 ms  max=   88.437 ms
+  Native         median=   70.974 ms  mean=   69.477 ms
+                 stdev=    9.372 ms  IQR=   15.209 ms
+                 min=   56.163 ms  max=   89.299 ms
+
+  Conventional was 14.8% faster by median paired improvement
+  Mean paired improvement:   -16.54%
+  Paired improvement IQR:    28.55%
+  Paired improvement stdev:  21.72%
+
+  Application database activity:
+    Conventional:
+      Cursor execute calls:     3
+      Cursor executemany calls: 0
+      Total cursor calls:       3
+      Rows fetched:             2001
+    Native:
+      Cursor execute calls:     2
+      Cursor executemany calls: 0
+      Total cursor calls:       2
+      Rows fetched:             2001
+
+  RECONCILIATION
+  ----------------------------------------------------------------------
+  Conventional   median=  131.328 ms  mean=  135.714 ms
+                 stdev=   15.806 ms  IQR=   21.298 ms
+                 min=  115.651 ms  max=  187.129 ms
+  Native         median=   80.771 ms  mean=   85.641 ms
+                 stdev=    9.943 ms  IQR=   16.474 ms
+                 min=   72.990 ms  max=  106.731 ms
+
+  Native was 36.9% faster by median paired improvement
+  Mean paired improvement:   36.24%
+  Paired improvement IQR:    8.88%
+  Paired improvement stdev:  9.01%
+
+  Application database activity:
+    Conventional:
+      Cursor execute calls:     7
+      Cursor executemany calls: 1
+      Total cursor calls:       8
+      Rows fetched:             4001
+    Native:
+      Cursor execute calls:     5
+      Cursor executemany calls: 0
+      Total cursor calls:       5
+      Rows fetched:             2002
+
+===========================================================================
+SIZE=5000 | OVERLAP=identical | SHARED=5000
+===========================================================================
+
+  SHOW PERMISSIONS
+  ----------------------------------------------------------------------
+  Conventional   median=  105.334 ms  mean=  104.363 ms
+                 stdev=   10.098 ms  IQR=    9.855 ms
+                 min=   84.028 ms  max=  131.292 ms
+  Native         median=   97.567 ms  mean=   99.014 ms
+                 stdev=    7.979 ms  IQR=   14.448 ms
+                 min=   88.526 ms  max=  113.554 ms
+
+  Native was 5.5% faster by median paired improvement
+  Mean paired improvement:   4.33%
+  Paired improvement IQR:    14.69%
+  Paired improvement stdev:  11.77%
+
+  Application database activity:
+    Conventional:
+      Cursor execute calls:     3
+      Cursor executemany calls: 0
+      Total cursor calls:       3
+      Rows fetched:             10001
+    Native:
+      Cursor execute calls:     2
+      Cursor executemany calls: 0
+      Total cursor calls:       2
+      Rows fetched:             5001
+
+  RECONCILIATION
+  ----------------------------------------------------------------------
+  Conventional   median=  105.254 ms  mean=  107.788 ms
+                 stdev=   11.283 ms  IQR=   14.792 ms
+                 min=   93.081 ms  max=  130.881 ms
+  Native         median=  135.802 ms  mean=  135.943 ms
+                 stdev=   11.589 ms  IQR=   13.982 ms
+                 min=  117.747 ms  max=  159.119 ms
+
+  Conventional was 23.7% faster by median paired improvement
+  Mean paired improvement:   -27.23%
+  Paired improvement IQR:    20.05%
+  Paired improvement stdev:  15.54%
+
+  Application database activity:
+    Conventional:
+      Cursor execute calls:     4
+      Cursor executemany calls: 0
+      Total cursor calls:       4
+      Rows fetched:             10001
+    Native:
+      Cursor execute calls:     5
+      Cursor executemany calls: 0
+      Total cursor calls:       5
+      Rows fetched:             5002
+
+===========================================================================
+SIZE=5000 | OVERLAP=high_overlap | SHARED=4500
+===========================================================================
+
+  SHOW PERMISSIONS
+  ----------------------------------------------------------------------
+  Conventional   median=   91.021 ms  mean=   96.427 ms
+                 stdev=   16.177 ms  IQR=   18.531 ms
+                 min=   82.777 ms  max=  156.896 ms
+  Native         median=  109.087 ms  mean=  115.282 ms
+                 stdev=   21.448 ms  IQR=   14.878 ms
+                 min=   97.385 ms  max=  203.267 ms
+
+  Conventional was 22.1% faster by median paired improvement
+  Mean paired improvement:   -21.94%
+  Paired improvement IQR:    20.56%
+  Paired improvement stdev:  27.49%
+
+  Application database activity:
+    Conventional:
+      Cursor execute calls:     3
+      Cursor executemany calls: 0
+      Total cursor calls:       3
+      Rows fetched:             10001
+    Native:
+      Cursor execute calls:     2
+      Cursor executemany calls: 0
+      Total cursor calls:       2
+      Rows fetched:             5501
+
+  RECONCILIATION
+  ----------------------------------------------------------------------
+  Conventional   median=  155.013 ms  mean=  157.021 ms
+                 stdev=   10.920 ms  IQR=   16.109 ms
+                 min=  142.957 ms  max=  185.329 ms
+  Native         median=  147.170 ms  mean=  152.952 ms
+                 stdev=   12.269 ms  IQR=   14.386 ms
+                 min=  137.767 ms  max=  190.390 ms
+
+  Native was 0.1% faster by median paired improvement
+  Mean paired improvement:   2.15%
+  Paired improvement IQR:    14.85%
+  Paired improvement stdev:  10.09%
+
+  Application database activity:
+    Conventional:
+      Cursor execute calls:     7
+      Cursor executemany calls: 1
+      Total cursor calls:       8
+      Rows fetched:             11001
+    Native:
+      Cursor execute calls:     5
+      Cursor executemany calls: 0
+      Total cursor calls:       5
+      Rows fetched:             5502
+
+===========================================================================
+SIZE=5000 | OVERLAP=low_overlap | SHARED=500
+===========================================================================
+
+  SHOW PERMISSIONS
+  ----------------------------------------------------------------------
+  Conventional   median=   97.847 ms  mean=   98.168 ms
+                 stdev=    9.599 ms  IQR=   12.170 ms
+                 min=   81.378 ms  max=  113.219 ms
+  Native         median=  119.342 ms  mean=  123.780 ms
+                 stdev=   10.946 ms  IQR=   16.659 ms
+                 min=  109.456 ms  max=  149.114 ms
+
+  Conventional was 29.4% faster by median paired improvement
+  Mean paired improvement:   -27.12%
+  Paired improvement IQR:    20.86%
+  Paired improvement stdev:  15.77%
+
+  Application database activity:
+    Conventional:
+      Cursor execute calls:     3
+      Cursor executemany calls: 0
+      Total cursor calls:       3
+      Rows fetched:             10001
+    Native:
+      Cursor execute calls:     2
+      Cursor executemany calls: 0
+      Total cursor calls:       2
+      Rows fetched:             9501
+
+  RECONCILIATION
+  ----------------------------------------------------------------------
+  Conventional   median=  379.756 ms  mean=  383.102 ms
+                 stdev=   22.097 ms  IQR=   26.094 ms
+                 min=  348.017 ms  max=  427.731 ms
+  Native         median=  206.147 ms  mean=  209.836 ms
+                 stdev=   17.699 ms  IQR=   26.864 ms
+                 min=  182.028 ms  max=  250.437 ms
+
+  Native was 45.8% faster by median paired improvement
+  Mean paired improvement:   45.09%
+  Paired improvement IQR:    6.70%
+  Paired improvement stdev:  5.25%
+
+  Application database activity:
+    Conventional:
+      Cursor execute calls:     7
+      Cursor executemany calls: 1
+      Total cursor calls:       8
+      Rows fetched:             19001
+    Native:
+      Cursor execute calls:     5
+      Cursor executemany calls: 0
+      Total cursor calls:       5
+      Rows fetched:             9502
+
+===========================================================================
+SIZE=5000 | OVERLAP=disjoint | SHARED=0
+===========================================================================
+
+  SHOW PERMISSIONS
+  ----------------------------------------------------------------------
+  Conventional   median=   94.770 ms  mean=   96.038 ms
+                 stdev=   10.066 ms  IQR=   18.006 ms
+                 min=   81.500 ms  max=  118.865 ms
+  Native         median=  118.359 ms  mean=  122.731 ms
+                 stdev=    9.416 ms  IQR=    9.547 ms
+                 min=  113.302 ms  max=  145.825 ms
+
+  Conventional was 25.2% faster by median paired improvement
+  Mean paired improvement:   -29.31%
+  Paired improvement IQR:    21.58%
+  Paired improvement stdev:  18.41%
+
+  Application database activity:
+    Conventional:
+      Cursor execute calls:     3
+      Cursor executemany calls: 0
+      Total cursor calls:       3
+      Rows fetched:             10001
+    Native:
+      Cursor execute calls:     2
+      Cursor executemany calls: 0
+      Total cursor calls:       2
+      Rows fetched:             10001
+
+  RECONCILIATION
+  ----------------------------------------------------------------------
+  Conventional   median=  402.108 ms  mean=  404.142 ms
+                 stdev=   20.375 ms  IQR=   22.686 ms
+                 min=  377.966 ms  max=  448.984 ms
+  Native         median=  198.529 ms  mean=  200.192 ms
+                 stdev=   14.524 ms  IQR=   19.758 ms
+                 min=  167.586 ms  max=  225.577 ms
+
+  Native was 49.9% faster by median paired improvement
+  Mean paired improvement:   50.35%
+  Paired improvement IQR:    5.97%
+  Paired improvement stdev:  4.22%
+
+  Application database activity:
+    Conventional:
+      Cursor execute calls:     7
+      Cursor executemany calls: 1
+      Total cursor calls:       8
+      Rows fetched:             20001
+    Native:
+      Cursor execute calls:     5
+      Cursor executemany calls: 0
+      Total cursor calls:       5
+      Rows fetched:             10002
+
+Cleaning up benchmark principals...
+
+===========================================================================
+APPLICATION SET OPERATIONS BENCHMARK COMPLETE
+===========================================================================

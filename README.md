@@ -4,6 +4,9 @@ A Python/MariaDB project for Area 1, **“SQL that saves you work”**, of the M
 
 Project brief: https://mariadb.org/bachelor_hackathon_2026-09/
 
+> **Start here:** use the [quick start](#2-quick-start) to launch the application, the [SQL learning path](#7-standalone-sql-examples) to understand the MariaDB features, and the [feature-to-evidence index](#feature-to-evidence-index) to trace each feature into its implementation, tests, and benchmarks. The [verified execution record](#verified-execution-evidence) documents the completed local run.
+
+
 ## 1. Project overview
 
 MariaDB Workbench is a permission-management and reconciliation application. It tracks:
@@ -31,6 +34,25 @@ The databases are separate so that schemas and data can be initialized and teste
 3. **DML `RETURNING`:** `INSERT ... RETURNING` and `DELETE ... RETURNING` to retrieve affected records from the modifying statement.
 
 This exceeds the area's minimum of two MariaDB-specific SQL features. Conventional SQL alternatives are implemented and measured rather than treated as straw-man comparisons.
+
+## Verified execution evidence
+
+**Successful local capture — 8 December 2026 (`20261208-clean01`)**
+
+The completed Windows capture below records a successful run against source commit `6bfe4f5ed87812bed99f8cb00941c9795f81b8d3`. The captured pytest log reports **80 passed in 12.72 seconds**. The same capture contains the SQL tutorial runs, all **seven timed benchmark programs**, query-plan diagnostics, the concurrent application benchmark output (including its JSON results), and the isolated primary/replica UUID experiment.
+
+| Evidence | Captured result |
+|---|---|
+| Source revision | `6bfe4f5ed87812bed99f8cb00941c9795f81b8d3` |
+| Automated tests | **80 passed in 12.72s** — [full pytest log](results/20261208-clean01/pytest.txt) |
+| Timed benchmarks | **7 programs** — see [benchmark logs](#captured-benchmark-logs) |
+| Concurrent application test | [Readable output](results/20261208-clean01/concurrent_application_benchmark.txt) · [JSON results](results/20261208-clean01/concurrent_application_benchmark.json) |
+| SQL tutorials | Both tutorial executions are recorded in the [capture directory](results/20261208-clean01/); the source scripts are [`sql/walkthrough.sql`](sql/walkthrough.sql) and [`sql/comparison_tutorial.sql`](sql/comparison_tutorial.sql). |
+| Query-plan diagnostics | [Diagnostic log](results/20261208-clean01/query_plan_diagnostics.txt) |
+| UUID replication experiment | [Primary/replica log](results/20261208-clean01/uuid_replication_demo.txt) |
+| Capture completion | [Completion marker](results/20261208-clean01/CAPTURE_COMPLETE.txt) |
+
+These are archived local results, not a claim about a hosted GitHub Actions run. The test count and all other results above belong to the recorded capture commit; they must not be attributed to later source revisions.
 
 ## 2. Quick start
 
@@ -341,21 +363,34 @@ Run it with `python -m app.cli --implementation native demo` or replace `native`
 
 ## 7. Standalone SQL examples
 
-Two SQL tutorials are provided. Both use temporary tables and leave the application's persistent tables unchanged.
+The two SQL tutorials are the quickest way to understand the database features without first reading the Python application. They use temporary tables and leave the application's persistent tables unchanged. Run them against the initialized `workbench_native` database.
 
-| File | What it demonstrates |
-|---|---|
-| [`sql/walkthrough.sql`](sql/walkthrough.sql) | Native UUID generation, `EXCEPT`, `INTERSECT`, `INSERT ... RETURNING`, and `DELETE ... RETURNING`. |
-| [`sql/comparison_tutorial.sql`](sql/comparison_tutorial.sql) | Side-by-side conventional and MariaDB-native query shapes for identifier creation, set comparison, insertion, and deletion. |
+| Order | File | Purpose | What to focus on |
+|---:|---|---|---|
+| 1 | [`sql/walkthrough.sql`](sql/walkthrough.sql) | A guided, MariaDB-native walkthrough of the demonstrated SQL features. | Follow how native UUID generation, set comparison, and DML `RETURNING` work in SQL. |
+| 2 | [`sql/comparison_tutorial.sql`](sql/comparison_tutorial.sql) | A side-by-side comparison of conventional SQL/application work and MariaDB-native query shapes. | Compare what the database returns, what the application would otherwise need to fetch or calculate, and where the approaches differ. |
 
-Run either against the native database using the local client:
+### Run the tutorials
+
+Run each script from the repository root after completing the [quick start](#2-quick-start) and initializing the databases:
 
 ```bash
 mariadb --host 127.0.0.1 --port 3307 --user project --password workbench_native < sql/walkthrough.sql
 mariadb --host 127.0.0.1 --port 3307 --user project --password workbench_native < sql/comparison_tutorial.sql
 ```
 
-The client prompts for the `project` account password. The temporary tables are removed when the connection closes.
+The client prompts for the `project` account password. The temporary tables are removed when the connection closes. The scripts are intended as learning examples; the application itself uses the corresponding implementation in `app/native.py` and `app/features/`.
+
+### From tutorial to application
+
+Use this route to connect each SQL example to the code that uses it:
+
+1. **UUIDs:** compare the conventional schema in [`sql/conventional/01_schema.sql`](sql/conventional/01_schema.sql) with the native schema in [`sql/native/01_schema.sql`](sql/native/01_schema.sql), then inspect principal creation in [`app/conventional.py`](app/conventional.py) and [`app/native.py`](app/native.py).
+2. **Set comparison and reconciliation:** start with the `EXCEPT`/`INTERSECT` examples, then inspect [`app/features/set_operations_optimized.py`](app/features/set_operations_optimized.py) and the native backend that calls it. The grouped `UNION ALL` strategy is used for comparison; set operations identify the reconciliation differences.
+3. **Affected-row retrieval:** follow the `INSERT ... RETURNING` and `DELETE ... RETURNING` examples, then inspect [`app/features/returning.py`](app/features/returning.py) and its use by the native backend.
+4. **Correctness and measured trade-offs:** use the [feature-to-evidence index](#feature-to-evidence-index) to find the tests and benchmark for each capability. The benchmarks compare equivalent outcomes; they do not assume the MariaDB-native query is always faster.
+
+The capture for `20261208-clean01` includes the outputs from both tutorial executions in [`results/20261208-clean01/`](results/20261208-clean01/).
 
 ## 8. Tests and correctness
 
@@ -534,7 +569,21 @@ The Windows PowerShell capture script is `scripts/capture_results.ps1`. It requi
 
 The script leaves the `setup_demo.py` confirmation prompt interactive. It records environment details, both SQL tutorial outputs, the complete pytest output, all seven timed benchmark outputs, the concurrent benchmark JSON, query-plan diagnostics, and the isolated UUID replication experiment. It writes `CAPTURE_COMPLETE.txt` only after all capture commands succeed.
 
-The completed local run `20261208-clean01` records source commit `6bfe4f5ed87812bed99f8cb00941c9795f81b8d3`. Its completion marker states that capture completed successfully and that the benchmark and replication logs were recorded. If this run is to serve as repository evidence, add the existing directory to version control; do not rerun it merely to update documentation.
+The completed local run `20261208-clean01` records source commit `6bfe4f5ed87812bed99f8cb00941c9795f81b8d3`. Its pytest log reports **80 passed in 12.72 seconds**. Its completion marker records successful capture, and the directory contains the benchmark and replication logs. Preserve this directory as one self-contained evidence set; do not rerun it merely to update documentation. The numerical benchmark tables in Section 10 belong to the separate `20261208-local02` capture and are deliberately not attributed to `20261208-clean01`.
+
+#### Captured benchmark logs
+
+All seven timed benchmark programs have individual logs in the capture directory:
+
+- [UUID storage and generation](results/20261208-clean01/uuid_benchmark.txt)
+- [Set-operation application benchmark](results/20261208-clean01/set_operations_benchmark.txt)
+- [DML `RETURNING` benchmark](results/20261208-clean01/returning_benchmark.txt)
+- [Conventional/native application comparison](results/20261208-clean01/application_comparison.txt)
+- [Set-operation strategy comparison](results/20261208-clean01/set_operation_strategies.txt)
+- [UUIDv4/UUIDv7 comparison](results/20261208-clean01/uuid_version_benchmark.txt)
+- [Concurrent application benchmark](results/20261208-clean01/concurrent_application_benchmark.txt) and [machine-readable JSON](results/20261208-clean01/concurrent_application_benchmark.json)
+
+The capture directory also contains the environment record, both SQL tutorial outputs, the pytest log, query-plan output, replication log, and `CAPTURE_COMPLETE.txt`. The [top-level evidence table](#verified-execution-evidence) links the principal verification artifacts.
 
 The capture script is Windows-specific. The GitHub Actions evidence workflow provides the hosted Linux reproducibility path.
 

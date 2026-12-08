@@ -1,0 +1,5 @@
+Capture completed successfully.
+Capture source commit: 6bfe4f5ed87812bed99f8cb00941c9795f81b8d3
+Benchmark logs contain measurements from this run.
+The UUID replication log records the isolated primary/replica experiment.
+Commit SHA recorded in environment.txt: 6bfe4f5ed87812bed99f8cb00941c9795f81b8d3

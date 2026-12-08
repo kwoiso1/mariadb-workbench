@@ -1,0 +1,12 @@
+﻿MARIADB UUID VERSION BENCHMARK
+Rows per trial: 10,000; rounds: 15; warmups: 3
+Connection setup, table cleanup, and validation are excluded.
+Timed section includes multi-row INSERT execution and commit.
+
+uuid_v4: median=296.637 ms mean=294.876 ms stdev=19.567 ms IQR=24.432 ms min=273.133 ms max=338.436 ms
+
+uuid_v7: median=298.649 ms mean=299.308 ms stdev=16.073 ms IQR=27.891 ms min=279.857 ms max=330.910 ms
+uuid_v4 adjacent inserted UUIDs in increasing order: 50.14%
+uuid_v7 adjacent inserted UUIDs in increasing order: 100.00%
+
+UUID VERSION BENCHMARK COMPLETE

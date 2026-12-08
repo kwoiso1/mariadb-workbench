@@ -1,0 +1,94 @@
+Run ID: 20261208-clean01
+Captured at (local): 2026-12-08T17:51:48.7282318+01:00
+Commit: 6bfe4f5ed87812bed99f8cb00941c9795f81b8d3
+Git status --short:
+(clean working tree)
+
+=== Windows ===
+Caption        : Microsoft Windows 11 Home
+Version        : 10.0.26300
+BuildNumber    : 26300
+OSArchitecture : 64-bit
+
+=== CPU ===
+Name                      : AMD Ryzen 7 8845HS w/ Radeon 780M Graphics
+NumberOfCores             : 8
+NumberOfLogicalProcessors : 16
+MaxClockSpeed             : 3801
+
+=== Memory and system ===
+Manufacturer        : ASUSTeK COMPUTER INC.
+Model               : ASUS Vivobook S 15 M5506UA_M5506UA
+TotalPhysicalMemory : 16386068480
+
+=== Storage devices ===
+Model                   MediaType                      Size InterfaceType
+-----                   ---------                      ---- -------------
+MTFDKBA1T0QFM-1BD1AABGB Fixed hard disk media 1024203640320 SCSI
+
+=== Python ===
+Python 3.13.3
+
+
+=== Python packages ===
+colorama==0.4.6
+iniconfig==2.3.1
+packaging==26.4
+pluggy==1.7.0
+Pygments==2.21.0
+PyMySQL==1.2.4
+pytest==9.2.0
+python-dotenv==1.2.4
+
+
+=== Docker versions ===
+Client:
+ Version:           29.8.0
+ API version:       1.56
+ Go version:        go1.26.8
+ Git commit:        88096ef
+ Built:             Thu Sep  3 21:53:38 2026
+ OS/Arch:           windows/amd64
+ Context:           desktop-linux
+
+Server: Docker Desktop 4.91.0 (239619)
+ Engine:
+  Version:          29.8.0
+  API version:      1.56 (minimum version 1.40)
+  Go version:       go1.26.8
+  Git commit:       3ce5872
+  Built:            Thu Sep  3 21:51:20 2026
+  OS/Arch:          linux/amd64
+  Experimental:     false
+ containerd:
+  Version:          v2.3.4
+  GitCommit:        db8809540e1a7a9da5d518876894933ff55692ab
+ runc:
+  Version:          1.4.3
+  GitCommit:        v1.4.3-0-gbb14dabe
+ docker-init:
+  Version:          0.19.0
+  GitCommit:        de40ad0
+
+Docker Compose version v5.5.1
+
+
+=== Docker daemon resources ===
+Docker Desktop; CPUs=16; MemoryBytes=7931072512
+
+
+=== MariaDB version and selected server variables ===
+version
+11.8.9-MariaDB-ubu2404
+Variable_name	Value
+binlog_format	MIXED
+character_set_server	utf8mb4
+collation_server	utf8mb4_uca1400_ai_ci
+innodb_buffer_pool_size	134217728
+innodb_flush_log_at_trx_commit	1
+innodb_page_size	16384
+max_connections	151
+performance_schema	OFF
+sql_mode	STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION
+sync_binlog	0
+tx_isolation	REPEATABLE-READ

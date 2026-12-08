@@ -1,0 +1,22 @@
+﻿independent_principals   workers= 1 conventional throughput=     6.11 op/s median=167.866 ms p95=186.211 ms errors=0 correctness=passed parity=True
+independent_principals   workers= 1 native       throughput=     5.99 op/s median=169.468 ms p95=196.381 ms errors=0 correctness=passed parity=True
+independent_principals   workers= 2 conventional throughput=     8.28 op/s median=233.708 ms p95=288.413 ms errors=0 correctness=passed parity=True
+independent_principals   workers= 2 native       throughput=     8.27 op/s median=234.828 ms p95=280.013 ms errors=0 correctness=passed parity=True
+independent_principals   workers= 4 conventional throughput=     9.77 op/s median=396.6 ms p95=481.342 ms errors=0 correctness=passed parity=True
+independent_principals   workers= 4 native       throughput=     9.64 op/s median=407.765 ms p95=496.3 ms errors=0 correctness=passed parity=True
+independent_principals   workers= 8 conventional throughput=    10.01 op/s median=789.412 ms p95=975.286 ms errors=0 correctness=passed parity=True
+independent_principals   workers= 8 native       throughput=    10.20 op/s median=767.05 ms p95=953.267 ms errors=0 correctness=passed parity=True
+independent_principals   workers=16 conventional throughput=    10.30 op/s median=1519.81 ms p95=1877.266 ms errors=0 correctness=passed parity=True
+independent_principals   workers=16 native       throughput=    10.31 op/s median=1522.287 ms p95=1847.002 ms errors=0 correctness=passed parity=True
+shared_principal         workers= 1 conventional throughput=     6.11 op/s median=162.419 ms p95=187.144 ms errors=0 correctness=passed parity=True
+shared_principal         workers= 1 native       throughput=     6.12 op/s median=164.922 ms p95=192.636 ms errors=0 correctness=passed parity=True
+shared_principal         workers= 2 conventional throughput=     8.27 op/s median=232.393 ms p95=286.816 ms errors=0 correctness=passed parity=True
+shared_principal         workers= 2 native       throughput=     8.20 op/s median=234.806 ms p95=282.878 ms errors=0 correctness=passed parity=True
+shared_principal         workers= 4 conventional throughput=     9.64 op/s median=410.245 ms p95=485.817 ms errors=0 correctness=passed parity=True
+shared_principal         workers= 4 native       throughput=     9.66 op/s median=404.419 ms p95=482.213 ms errors=0 correctness=passed parity=True
+shared_principal         workers= 8 conventional throughput=     9.98 op/s median=781.763 ms p95=969.318 ms errors=0 correctness=passed parity=True
+shared_principal         workers= 8 native       throughput=    10.01 op/s median=779.125 ms p95=970.683 ms errors=0 correctness=passed parity=True
+shared_principal         workers=16 conventional throughput=    10.15 op/s median=1540.631 ms p95=1848.248 ms errors=0 correctness=passed parity=True
+shared_principal         workers=16 native       throughput=    10.14 op/s median=1537.469 ms p95=1807.983 ms errors=0 correctness=passed parity=True
+
+JSON results: C:\Users\kentw\Desktop\mariadb-workbench\results\20261208-clean01\concurrent_application_benchmark.json

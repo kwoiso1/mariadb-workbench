@@ -1,0 +1,59 @@
+﻿mariadb_version
+11.8.9-MariaDB-ubu2404
+tutorial_step
+1A. Conventional: CHAR(36), identifier supplied by the application
+principal_id	username
+123e4567-e89b-42d3-a456-426614174000	conventional-alice
+tutorial_step
+1B. MariaDB-native: UUID, UUID_v4() default, no identifier parameter
+principal_id	username
+4181b45b-1cad-4ccc-b4c6-319ab08bffa1	native-alice
+random_uuid_v4	time_ordered_uuid_v7
+c8473ddd-f849-4cfa-9915-6724799e4891	01a25691-e4fb-723c-a39b-f8f28b0c8d92
+tutorial_step
+2A. Conventional application approach: fetch both sets, compare in Python
+permission_code
+documents.read
+documents.read
+documents.write
+users.read
+permission_code
+documents.read
+users.delete
+users.delete
+missing_permission
+documents.write
+users.read
+obsolete_permission
+users.delete
+unchanged_permission
+documents.read
+tutorial_step
+2B. MariaDB-native: EXCEPT and INTERSECT return set differences in SQL
+missing_permission
+documents.write
+users.read
+obsolete_permission
+users.delete
+unchanged_permission
+documents.read
+tutorial_step
+3A. Conventional: INSERT, then SELECT the inserted rows
+permission_code	granted_at
+reports.read	2026-12-08 16:52:11.662977
+tutorial_step
+3B. MariaDB-native: INSERT ... RETURNING returns affected rows directly
+permission_code	granted_at
+reports.read	2026-12-08 16:52:11.666141
+tutorial_step
+4A. Conventional: SELECT the rows, then DELETE them
+permission_code	granted_at
+reports.read	2026-12-08 16:52:11.662977
+tutorial_step
+4B. MariaDB-native: DELETE ... RETURNING returns the deleted rows
+permission_code	granted_at
+reports.read	2026-12-08 16:52:11.666141
+tutorial_step
+5. Cleanup
+status
+Comparison tutorial complete; all temporary tables were dropped.

@@ -1,0 +1,2 @@
+﻿ mariadb-workbench Copying sql/walkthrough.sql to mariadb-workbench:/tmp/mariadb-workbench-walkthrough.sql
+ mariadb-workbench Copied sql/walkthrough.sql to mariadb-workbench:/tmp/mariadb-workbench-walkthrough.sql
