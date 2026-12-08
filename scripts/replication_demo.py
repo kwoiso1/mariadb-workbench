@@ -121,7 +121,7 @@ def run_demo(root_password, replication_password, replication_user=REPLICATION_U
     try:
         with primary.cursor() as cursor:
             cursor.execute(
-                f"CREATE USER '{replication_user}'@'%' "
+                f"CREATE USER '{replication_user}'@'%%' "
                 "IDENTIFIED BY %s",
                 (replication_password,),
             )
