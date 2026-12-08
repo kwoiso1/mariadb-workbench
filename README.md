@@ -1,6 +1,5 @@
-# MariaDB Workbench: Permission Management and Reconciliation
-
 A Python/MariaDB project for Area 1, **“SQL that saves you work”**, of the MariaDB Student Database Projects (September 2026).
+# MariaDB Workbench: Permission Management and Reconciliation
 
 Project brief: https://mariadb.org/bachelor_hackathon_2026-09/
 
