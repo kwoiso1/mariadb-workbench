@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       mariadb:
-        image: mariadb:11.8
+        image: mariadb:11.8.9
         env:
           MARIADB_ROOT_PASSWORD: ci_root_password
           MARIADB_DATABASE: workbench
@@ -98,7 +98,7 @@ jobs:
           password=ci_app_password
           EOF
           chmod 600 "$RUNNER_TEMP/mariadb-client.cnf"
-          mariadb --defaults-extra-file="$RUNNER_TEMP/mariadb-client.cnf" workbench_native < sql/tutorial.sql
+          mariadb --defaults-extra-file="$RUNNER_TEMP/mariadb-client.cnf" workbench_native < sql/walkthrough.sql
 
       - name: Run complete test suite
         run: python -m pytest -v

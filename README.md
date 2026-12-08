@@ -68,7 +68,7 @@ Copy `.env.example` to `.env`, replace the placeholder passwords, and run `pytho
 ### Requirements
 
 - Python 3.10 or later.
-- MariaDB 11.8 or later.
+- MariaDB 11.8.9.
 - Docker and Docker Compose.
 - The Python dependencies listed in `requirements.txt`.
 
@@ -80,13 +80,13 @@ Copy `.env.example` to `.env`, replace the placeholder passwords, and run `pytho
 | Python | 3.13.3 |
 | pytest | 9.2.0 |
 | MariaDB runtime observed during development | 11.8.9-MariaDB-ubu2404 |
-| Compose image | `mariadb:11.8` |
+| Compose image | `mariadb:11.8.9` |
 | Database deployment | Docker Compose |
 | Host-to-container port mapping | `3307:3306` |
 | Storage engine | InnoDB (project tables) |
 | Python database driver | PyMySQL |
 
-The Compose service uses the MariaDB 11.8 image, a named data volume, and the image's default server configuration. No custom MariaDB configuration file, server command-line tuning, or container CPU/memory limits are defined in `compose.yaml`. The exact server variables in effect during each benchmark run were not captured. The host CPU, RAM capacity, and storage device were also not recorded, so this README does not attribute benchmark results to a specific hardware model.
+The Compose service uses the MariaDB 11.8.9 image, a named data volume, and the image's default server configuration. No custom MariaDB configuration file, server command-line tuning, or container CPU/memory limits are defined in `compose.yaml`. The capture script records the host CPU, RAM, storage-device details, MariaDB version, and selected server variables into each `results/<run-id>/environment.txt`. Historical benchmark tables without a matching run directory remain historical observations and must not be retroactively attributed to a newly captured environment.
 
 The native implementation depends on MariaDB-specific functionality. It is not intended to be a database-independent replacement for the conventional implementation.
 
@@ -154,7 +154,7 @@ The `.env` file contains local credentials and must not be committed to version 
 
 ### 3.4 MariaDB service
 
-The Compose configuration starts MariaDB 11.8 and publishes its database port as `3307` on the host. It creates the application database user `project`, which the Python application uses instead of root.
+The Compose configuration starts MariaDB 11.8.9 and publishes its database port as `3307` on the host. It creates the application database user `project`, which the Python application uses instead of root.
 
 The one-command setup in Section 3.5 starts the service automatically. To start it separately for manual CLI work, use `docker compose up -d`.
 
@@ -168,7 +168,7 @@ python scripts/setup_demo.py
 
 The script performs the local Docker Compose workflow in this order:
 
-1. Starts the `mariadb:11.8` service.
+1. Starts the pinned `mariadb:11.8.9` service.
 2. Waits for MariaDB to accept an administrative connection.
 3. Initializes `workbench_conventional` and `workbench_native` from their respective SQL schema files using the root credentials already stored in `.env`.
 4. Grants the `project` account privileges limited to those two application databases. It does not grant global privileges or use the root account for application operations.
@@ -311,7 +311,6 @@ app/
 └── features/
     ├── __init__.py
     ├── returning.py
-    ├── set_operations.py
     └── set_operations_optimized.py
 
 benchmarks/
@@ -324,8 +323,9 @@ benchmarks/
 sql/
 ├── conventional/
 │   └── 01_schema.sql
-└── native/
-    └── 01_schema.sql
+├── native/
+│   └── 01_schema.sql
+└── walkthrough.sql
 
 tests/
 ├── test_backend_parity.py
@@ -337,12 +337,42 @@ tests/
 └── test_set_operations_validation.py
 
 scripts/
+├── capture_results.ps1
 └── setup_demo.py
 
 .github/
 └── workflows/
+    ├── evidence.yml
     └── tests.yml
+
+CONTRIBUTING.md
+results/
+└── README.md
 ```
+
+### Architecture at a glance
+
+```mermaid
+flowchart TB
+    User[User / CLI] --> CLI[app/cli.py]
+    CLI --> Config[app/config.py and app/db.py]
+    CLI --> Conventional[Conventional backend]
+    CLI --> Native[Native backend]
+    Conventional --> CDB[(workbench_conventional)]
+    Native --> NDB[(workbench_native)]
+    Native --> UUID[Native UUID and UUID_v4]
+    Native --> Sets[EXCEPT / INTERSECT and grouped comparison]
+    Native --> Returning[INSERT / DELETE RETURNING]
+    CDB --> MariaDB[(MariaDB 11.8.9 / InnoDB)]
+    NDB --> MariaDB
+    Tests[pytest suite] --> Conventional
+    Tests --> Native
+    Benchmarks[Four timed benchmark programs] --> Conventional
+    Benchmarks --> Native
+    SQL[sql/walkthrough.sql] --> MariaDB
+```
+
+The diagram shows the main runtime and verification paths. The two application schemas are separate databases on the same MariaDB service; tests and benchmarks exercise the two backend implementations.
 
 The conventional backend implements operations using standard SQL and Python application logic. The native backend uses MariaDB-specific SQL where it provides a useful alternative.
 
@@ -353,10 +383,9 @@ The CLI selects the backend using the `--implementation` argument. Both backends
 The `app/features/` directory contains reusable database operations:
 
 - `returning.py` provides `execute_returning()`, which executes a DML statement with `RETURNING` and collects the returned rows.
-- `set_operations.py` contains the original SQL set-operation comparison and reconciliation helpers. It is retained as a comparison baseline.
 - `set_operations_optimized.py` is the active native helper. Its `compare_sets()` uses `UNION ALL` and `GROUP BY`; its `reconcile_set()` uses MariaDB set operations and DML `RETURNING`.
 
-**The native backend imports `app.features.set_operations_optimized`.** The original helper is not the active native implementation. The benchmark suite retains both implementations so their comparison behaviour can be measured separately.
+**The native backend imports `app.features.set_operations_optimized`.** The current benchmark suite compares the conventional backend with this active native implementation; it does not load a second, archived native helper.
 
 State-changing permission operations use transactions. Both backends lock the relevant `principals` row with `SELECT ... FOR UPDATE` before reading or changing that principal's desired/effective permission state. Desired-permission updates and reconciliation acquire the same lock first, so they serialize for one principal while operations on different principals can proceed independently. Permission changes and their audit records commit or roll back together.
 
@@ -402,7 +431,7 @@ RETURNING principal_id, username;
 
 MariaDB generates the UUID using the column default. The inserted identifier is returned to the application as part of the same operation.
 
-The two supported generation styles can be inspected directly on MariaDB 11.8:
+The two supported generation styles can be inspected directly on MariaDB 11.8.9:
 
 ```sql
 SELECT UUID_v4() AS random_uuid, UUID_v7() AS time_ordered_uuid;
@@ -448,7 +477,8 @@ SELECT value
 FROM (SELECT 'documents.read' AS value UNION ALL SELECT 'documents.read') AS desired
 INTERSECT
 SELECT value
-FROM (SELECT 'documents.read' AS value UNION ALL SELECT 'documents.read') AS effective;
+FROM (SELECT 'documents.read' AS value UNION ALL SELECT 'documents.read') AS effective
+ORDER BY value;
 ```
 
 Use `INTERSECT ALL` or `EXCEPT ALL` only when multiplicity is meaningful; the permission model is a set, so the distinct forms are intentional here. The test suite checks both the set-operator behaviour and the grouped helper's duplicate handling. See MariaDB's [`EXCEPT`](https://mariadb.com/docs/server/reference/sql-statements/data-manipulation/selecting-data/set-operations/except) and [`INTERSECT`](https://mariadb.com/docs/server/reference/sql-statements/data-manipulation/selecting-data/set-operations/intersect) references for the `ALL` and `DISTINCT` forms.
@@ -478,9 +508,9 @@ Its `compare_sets()` implementation combines the two input queries using `UNION 
 
 The native backend uses `app/features/set_operations_optimized.py` for permission comparison. The helper combines the two input queries with `UNION ALL`, then groups by the value and takes the maximum of each membership flag. This means each distinct value is represented once, even if an input query contains duplicates.
 
-This approach is useful when it avoids several separate set-operation subqueries and reduces intermediate/result rows. In the recorded 5,000-value identical-set benchmark, the optimized implementation returned 5,001 grouped rows, compared with 15,001 rows in the original helper. That is a reduction in rows handled by the application, not proof that the optimized SQL is always faster.
+This approach can reduce intermediate/result rows compared with the earlier query shape. In a historical 5,000-value identical-set comparison, the grouped implementation returned 5,001 rows, compared with 15,001 from the earlier helper. The earlier helper is no longer included in this checkout, so this is a historical observation rather than a currently reproducible benchmark comparison.
 
-The original `app/features/set_operations.py` remains a comparison baseline. The benchmark can therefore compare the original set-operation comparison with the active grouped comparison independently of the reconciliation implementation.
+An earlier revision used a different native comparison helper. That helper is no longer included in this checkout and is not executed by the current benchmark suite. Historical measurements from that earlier implementation are labelled separately below and are not directly reproducible from the current source tree.
 
 **SQL set operations during reconciliation**
 
@@ -505,7 +535,7 @@ These are Python cursor API calls, not necessarily individual server executions 
 
 SQL set operations are not automatically faster than Python sets. The benchmark results show that Python comparison can be faster, particularly for larger display-comparison workloads.
 
-The alternative optimized comparison substantially improved on the original native comparison, but it still did not outperform the conventional implementation in the tested 5,000-value display scenarios.
+Historical measurements from an earlier native comparison implementation showed avoidable overhead. The current checkout retains the grouped comparison as the active native implementation; its present trade-offs are compared with the conventional backend in the current benchmark results.
 
 The choice depends on where the data resides, how much data needs to be transferred, the query plan, and the cost of processing the results.
 
@@ -519,7 +549,15 @@ The read-only diagnostic prints `EXPLAIN FORMAT=JSON` plans for the active group
 python -m benchmarks.query_plan_diagnostics alice
 ```
 
-Omit `alice` to inspect the first principal by username. Review the table access type, selected key, estimated rows, and any temporary-table or sorting work in the JSON output. These are optimizer estimates, not actual execution timings or proof of a performance advantage. Plans can change with indexes, table statistics, server version, and data distribution; no plan output is presented as a measured result in this README because the diagnostic was not run for the archived benchmark environment. See MariaDB's [`EXPLAIN FORMAT=JSON` reference](https://mariadb.com/docs/server/reference/sql-statements/administrative-sql-statements/analyze-and-explain-statements/explain-format-json).
+The standalone SQL walkthrough can be run with a local MariaDB client in one command:
+
+```bash
+mariadb --host 127.0.0.1 --port 3307 --user project --password workbench_native < sql/walkthrough.sql
+```
+
+The client prompts for the `project` account password. The script uses temporary tables only.
+
+Omit `alice` to inspect the first principal by username. Review the table access type, selected key, estimated rows, and any temporary-table or sorting work in the JSON output. These are optimizer estimates, not actual execution timings or proof of a performance advantage. Plans can change with indexes, table statistics, server version, and data distribution; the diagnostic output is archived separately from timed benchmark output and must not be interpreted as a measured execution time. See MariaDB's [`EXPLAIN FORMAT=JSON` reference](https://mariadb.com/docs/server/reference/sql-statements/administrative-sql-statements/analyze-and-explain-statements/explain-format-json).
 
 ### 6.3 INSERT ... RETURNING
 
@@ -601,16 +639,16 @@ As with `INSERT ... RETURNING`, the feature introduces MariaDB-specific SQL and 
 
 ### 6.5 Version boundary: UPDATE ... RETURNING
 
-The application targets MariaDB 11.8, and the CI service uses the same release series. MariaDB's 13.0 release announcement lists single-table `UPDATE ... RETURNING` as a new feature. It is therefore outside the server baseline used by this project and is not included in the application or its 11.8 tests. The project does not claim that this syntax works on MariaDB 11.8.
+The application targets MariaDB 11.8.9, and the CI service uses the same release series. MariaDB's 13.0 release announcement lists single-table `UPDATE ... RETURNING` as a new feature. It is therefore outside the server baseline used by this project and is not included in the application or its 11.8 tests. The project does not claim that this syntax works on MariaDB 11.8.9.
 
 Adding it would require a separate MariaDB 13.0 compatibility target and corresponding CI coverage. Raising the minimum server version solely to add another `RETURNING` example would change the project's current deployment requirement, so the existing `INSERT` and `DELETE` coverage is retained. See the [MariaDB 13.0 release announcement](https://mariadb.com/resources/blog/announcing-mariadb-community-server-13-0-ga/).
 
 ### 6.6 Standalone SQL tutorial
 
-The repository includes [`sql/tutorial.sql`](sql/tutorial.sql), a single-session walkthrough of the selected MariaDB features. After starting the Compose service and configuring `.env`, run it from the repository root:
+The repository includes [`sql/walkthrough.sql`](sql/walkthrough.sql), a single-session walkthrough of the selected MariaDB features. After starting the Compose service and configuring `.env`, run it from the repository root:
 
 ```bash
-mariadb --host 127.0.0.1 --port 3307 --user project --password workbench_native < sql/tutorial.sql
+mariadb --host 127.0.0.1 --port 3307 --user project --password workbench_native < sql/walkthrough.sql
 ```
 
 The client prompts for the application password. The script:
@@ -622,7 +660,7 @@ The client prompts for the application password. The script:
 
 Expected permission results are `documents.write` and `users.read` for missing permissions, `users.delete` for obsolete permissions, and `documents.read` once for unchanged permissions. The UUID and auto-increment values are generated by MariaDB and therefore vary between runs.
 
-The script uses only temporary tables. It does not modify the application's persistent tables or require either application schema to be reinitialized. If the client disconnects before the final cleanup statements, MariaDB removes the session's temporary tables automatically. The normal CI workflow executes this script against MariaDB 11.8 as a smoke test.
+The script uses only temporary tables. It does not modify the application's persistent tables or require either application schema to be reinitialized. If the client disconnects before the final cleanup statements, MariaDB removes the session's temporary tables automatically. The normal CI workflow executes this script against MariaDB 11.8.9 as a smoke test.
 
 ## 7. Running the Application
 
@@ -776,7 +814,7 @@ The identifier-validation tests do not require MariaDB. The database, parity, se
 
 ### Continuous integration
 
-`.github/workflows/tests.yml` runs on pushes and pull requests. It starts MariaDB 11.8, installs Python 3.13 and the project requirements, initializes both application databases, grants the `project` account access to those schemas, executes `sql/tutorial.sql`, and runs the complete test suite with `python -m pytest -v`.
+`.github/workflows/tests.yml` runs on pushes and pull requests. It starts MariaDB 11.8.9, installs Python 3.13 and the project requirements, initializes both application databases, grants the `project` account access to those schemas, executes `sql/walkthrough.sql`, and runs the complete test suite with `python -m pytest -v`.
 
 **Recorded successful run:** GitHub Actions run [Database tests #2](https://github.com/kwoiso1/mariadb-workbench/actions/runs/46160188935) completed successfully on `main` on 28 November 2026. It tested commit [`bc8c965f6f9d35dbe0c233ef96130adeabc82a40`](https://github.com/kwoiso1/mariadb-workbench/commit/bc8c965f6f9d35dbe0c233ef96130adeabc82a40); the job took 34 seconds and the full run took 38 seconds. The run had one non-blocking Node.js 20 deprecation warning for the then-configured `actions/checkout@v4` and `actions/setup-python@v5` actions.
 
@@ -866,6 +904,18 @@ The timing boundaries differ by benchmark:
 
 The benchmarks run in a single development environment. They are intended as controlled comparisons of these implementations, not as a general performance evaluation of MariaDB.
 
+### 9.3 Capturing a complete reproducibility record
+
+On Windows PowerShell, from a clean checkout of the commit being measured, run:
+
+```powershell
+.\scripts\capture_results.ps1
+```
+
+The script prompts for confirmation through `scripts/setup_demo.py`, then records the setup output, SQL walkthrough, full pytest output, four timed benchmark outputs, and the query-plan diagnostic. It also writes `environment.txt` with the commit and working-tree state, Windows build, CPU, RAM, storage-device details, Python package versions, Docker information, MariaDB `VERSION()`, and selected server variables. Each run is stored in a separate `results/<run-id>/` directory.
+
+Review the output before committing it. A run with a failed command is not complete evidence. Do not combine output files from different runs into one result set. The script does not alter the benchmark programs or their timing boundaries.
+
 ### 9.3 Reproducing the benchmark runs
 
 Start MariaDB and initialize both application databases first. Keep the `.env` application credentials configured for the `project` account. Run each benchmark as a separate command from the repository root:
@@ -878,7 +928,15 @@ python -m benchmarks.application_comparison
 python -m benchmarks.query_plan_diagnostics alice
 ```
 
-The first four commands run the timed benchmarks. The final command is a read-only diagnostic and does not add a timing result. Each program prepares and cleans up its own benchmark data. Run them one at a time rather than concurrently: simultaneous runs would compete for the same MariaDB server and could change the measured timings. The current set-operation benchmark compares the conventional backend with the active native backend, which imports `set_operations_optimized.py`; it does not execute the archived original helper. Original-helper measurements elsewhere in this README were recorded in a separate earlier invocation after temporarily selecting that helper, not as part of the current benchmark script's paired trials.
+The standalone SQL walkthrough can be run with a local MariaDB client in one command:
+
+```bash
+mariadb --host 127.0.0.1 --port 3307 --user project --password workbench_native < sql/walkthrough.sql
+```
+
+The client prompts for the `project` account password. The script uses temporary tables only.
+
+The first four commands run the timed benchmarks. The final command is a read-only diagnostic and does not add a timing result. Each program prepares and cleans up its own benchmark data. Run them one at a time rather than concurrently: simultaneous runs would compete for the same MariaDB server and could change the measured timings. The current set-operation benchmark compares the conventional backend with the active native backend, which imports `set_operations_optimized.py`. It does not execute the earlier native helper; historical measurements from that implementation are explicitly identified as separate, non-reproducible observations.
 
 #### Recorded query-plan diagnostic
 
@@ -887,6 +945,14 @@ The following command was successfully run against the `alice` principal on Mari
 ```bash
 python -m benchmarks.query_plan_diagnostics alice
 ```
+
+The standalone SQL walkthrough can be run with a local MariaDB client in one command:
+
+```bash
+mariadb --host 127.0.0.1 --port 3307 --user project --password workbench_native < sql/walkthrough.sql
+```
+
+The client prompts for the `project` account password. The script uses temporary tables only.
 
 The diagnostic printed JSON plans for the active grouped comparison, the `INTERSECT` query, and the `EXCEPT` query. In this run:
 
@@ -931,7 +997,7 @@ The original and optimized native set-comparison helpers were measured separatel
 | Reconcile | Conventional | 8 | 9 | 67.049 |
 | Reconcile | Native | 5 | 6 | 64.674 |
 
-**Original native comparison helper**
+**Historical original native comparison (earlier revision; helper no longer included)**
 
 | Operation | Implementation | Cursor calls | Rows fetched | Median (ms) |
 |---|---|---:|---:|---:|
@@ -946,7 +1012,7 @@ The native backend consistently uses fewer cursor execution calls in these appli
 
 For permission inspection, the optimized native implementation fetched fewer rows than the original implementation, but its median execution time was slightly higher than the conventional implementation in that run.
 
-For reconciliation, the optimized and original native implementations produced nearly identical median times. The native implementation was slightly faster than the conventional implementation in both runs, but the differences are small relative to the observed measurement variation.
+In the two historical runs, the native reconciliation medians were nearly identical. The current checkout contains only the active grouped comparison helper, and the historical helper is not available for a fresh comparison. The native implementation was slightly faster than the conventional implementation in those recorded runs, but the differences are small relative to the observed measurement variation.
 
 These results demonstrate why API-call counts and elapsed time should be considered separately. A smaller number of cursor calls does not guarantee a faster application operation.
 
@@ -1004,11 +1070,11 @@ It uses four overlap scenarios:
 - Low overlap (10%).
 - Disjoint sets.
 
-The current script uses 25 measured pairs and 5 warmup pairs, alternating the conventional and native backends. The native backend imports the active optimized helper. The original helper's historical timings are shown separately for context; the current script does not run that archived helper as a third implementation.
+The current script uses 25 measured pairs and 5 warmup pairs, alternating the conventional and native backends. The native backend imports the active optimized helper. Historical timings from a previous native helper revision are shown separately for context; the current script does not run that implementation.
 
 #### Permission comparison: effect of the optimization
 
-The following table shows the 5,000-value `show_permissions()` medians from the optimized and original native implementation runs.
+The following table preserves 5,000-value `show_permissions()` medians from two historical runs: one using the current grouped implementation and one using an earlier native helper that is no longer included in this repository. The earlier helper's source is not part of this checkout, so that comparison cannot be rerun from `main`.
 
 | Overlap | Conventional (optimized run) | Optimized native | Original native |
 |---|---:|---:|---:|
@@ -1019,7 +1085,7 @@ The following table shows the 5,000-value `show_permissions()` medians from the 
 
 The conventional measurements are taken from the optimized-helper run. The original native measurements come from a separate invocation, so absolute comparisons between the two native versions should be treated as indicative rather than as a perfectly controlled head-to-head experiment.
 
-Even with that limitation, the difference is substantial: the optimized comparison reduced native median execution time by approximately 38–49% at 5,000 values compared with the original helper.
+Within those separate historical observations, the grouped implementation's native median was approximately 38–49% lower than the earlier helper at 5,000 values. This is not a paired comparison from the current checkout and should be treated as historical context only.
 
 The number of rows fetched also fell considerably:
 
@@ -1030,9 +1096,9 @@ The number of rows fetched also fell considerably:
 | 10% | 19,501 | 9,501 |
 | Disjoint | 20,001 | 10,001 |
 
-The optimization therefore reduced both the number of rows returned to Python and the execution time in these larger display-comparison tests.
+In those historical runs, the grouped implementation returned fewer rows and had lower medians than the earlier helper. Because the earlier helper is no longer included and the measurements came from separate invocations, treat these as historical context rather than a reproducible current-checkout comparison.
 
-However, even the optimized native comparison remained slower than the conventional implementation at 5,000 values in this benchmark. The result is not that SQL comparison is always faster, but that the original native query had avoidable overhead and could be improved substantially.
+In the recorded grouped-helper run, native comparison remained slower than conventional Python set comparison at 5,000 values. The result is not that SQL comparison is always faster; the best approach depends on the workload and query shape.
 
 #### Reconciliation: native SQL set operations
 
@@ -1068,7 +1134,7 @@ The same general pattern appeared in both native helper versions. This suggests 
 
 The results depend heavily on the operation being measured:
 
-- The optimized native comparison is substantially better than the original native comparison for displaying permission differences.
+- Historical measurements suggest the grouped native comparison returned fewer rows and had lower medians than an earlier helper; that earlier implementation is not present in the current checkout.
 - Python sets remain faster for the tested large display-comparison workloads.
 - Native reconciliation performs particularly well when many effective permissions must be removed and many desired permissions must be added.
 - When the sets are identical, the conventional implementation performs better in the tested 5,000-value reconciliation scenarios.
@@ -1127,7 +1193,7 @@ Generation and insertion also favoured the native implementation by median, but 
 
 SQL set operations allow the database to compare permission collections directly. They are particularly useful during reconciliation, where the database can identify and modify differences without transferring both complete collections to Python.
 
-However, the original native comparison query was inefficient at larger sizes. Replacing it with a grouped comparison materially improved the native implementation, but Python sets still performed better for the tested large display-comparison workloads.
+Historical measurements of an earlier native comparison query showed avoidable overhead. The current grouped implementation still remained slower than Python sets for the tested large display-comparison workloads.
 
 Reconciliation produced a different result: native SQL was substantially faster for low-overlap and disjoint permission sets, while conventional Python processing was faster for identical sets.
 
@@ -1197,6 +1263,10 @@ These are possible extensions rather than requirements for the current implement
 
 ## 13. Team and Contributions
 
-**WK Team**
+Development and contribution conventions are documented in [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
-This is a solo project. Project design, implementation, database schema development, testing, benchmarking, and documentation were completed by one team member.
+**WK Team — solo submission**
+
+**Kent Woiso — sole contributor**
+
+Responsible for the project proposal and design; MariaDB schema design; conventional and native Python backends; CLI and setup workflow; SQL feature integration; correctness, failure-mode and concurrency tests; benchmark implementation and analysis; and project documentation. No additional team members contributed to the submitted implementation.
