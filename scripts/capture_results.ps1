@@ -15,9 +15,20 @@ if (Test-Path -LiteralPath $RunDirectory) {
     throw "Run directory already exists: $RunDirectory. Choose a new -RunId."
 }
 
-$GitStatus = (git -C $RepositoryRoot status --porcelain 2>&1 | Out-String).Trim()
-if ($LASTEXITCODE -ne 0) {
-    throw "Unable to inspect Git working-tree state."
+# Windows PowerShell 5.1 converts native stderr into ErrorRecord objects.
+# Keep native-command stderr non-terminating and check each process exit code
+# explicitly. This is used consistently for Git, Python, and Docker commands.
+$PreviousErrorActionPreference = $ErrorActionPreference
+try {
+    $ErrorActionPreference = "Continue"
+    $GitStatus = (& git -C $RepositoryRoot status --porcelain 2>&1 | Out-String).Trim()
+    $GitStatusExitCode = $LASTEXITCODE
+}
+finally {
+    $ErrorActionPreference = $PreviousErrorActionPreference
+}
+if ($GitStatusExitCode -ne 0) {
+    throw "Unable to inspect Git working-tree state (git exit code $GitStatusExitCode)."
 }
 if ($GitStatus) {
     throw "Capture requires a clean working tree so the recorded commit identifies the captured source. Commit or stash changes first."
@@ -58,14 +69,15 @@ function Invoke-DockerComposeCopy {
             -RedirectStandardError $StderrPath `
             -NoNewWindow `
             -Wait `
-            -PassThru
+            -PassThru `
+            -ErrorAction Stop
 
         if (Test-Path $StdoutPath) {
-            Get-Content $StdoutPath | Write-Output
+            Get-Content -LiteralPath $StdoutPath -ErrorAction Stop | Write-Output
         }
 
         if (Test-Path $StderrPath) {
-            Get-Content $StderrPath | Write-Output
+            Get-Content -LiteralPath $StderrPath -ErrorAction Stop | Write-Output
         }
 
         if ($Process.ExitCode -ne 0) {
@@ -92,32 +104,40 @@ function Invoke-Captured {
 
     Write-Host "`n--- $Name ---"
 
-    # Windows PowerShell 5.1 turns native stderr into ErrorRecord objects.
-    # With $ErrorActionPreference = 'Stop', merging stderr using 2>&1 can
-    # terminate a successful Docker command. Redirect each native stream
-    # directly to a file, then combine the files into the durable run log.
+    # Use one native-command pattern for every captured step:
+    #   1. Temporarily make native stderr non-terminating in Windows PowerShell 5.1.
+    #   2. Redirect stdout and stderr separately to files (never merge native
+    #      stderr into the PowerShell error pipeline).
+    #   3. Read LASTEXITCODE immediately after the command block.
+    #   4. Fail explicitly on a non-zero process exit code.
+    #
+    # The preference is local to this function invocation and is restored
+    # even if the command fails. Explicit throws and terminating errors still
+    # stop the capture.
+    $PreviousErrorActionPreference = $ErrorActionPreference
     $global:LASTEXITCODE = 0
 
     try {
+        $ErrorActionPreference = "Continue"
         & $Command 1> $StdOutPath 2> $StdErrPath
         $ExitCode = $global:LASTEXITCODE
 
         $LogLines = @()
         if (Test-Path -LiteralPath $StdOutPath) {
-            $LogLines += @(Get-Content -LiteralPath $StdOutPath)
+            $LogLines += @(Get-Content -LiteralPath $StdOutPath -ErrorAction Stop)
         }
         if (Test-Path -LiteralPath $StdErrPath) {
-            $LogLines += @(Get-Content -LiteralPath $StdErrPath)
+            $LogLines += @(Get-Content -LiteralPath $StdErrPath -ErrorAction Stop)
         }
 
         if ($LogLines.Count -gt 0) {
-            $LogLines | Set-Content -LiteralPath $LogPath -Encoding UTF8
+            $LogLines | Set-Content -LiteralPath $LogPath -Encoding UTF8 -ErrorAction Stop
             foreach ($Line in $LogLines) {
                 Write-Host $Line
             }
         }
         else {
-            Set-Content -LiteralPath $LogPath -Value "" -Encoding UTF8
+            Set-Content -LiteralPath $LogPath -Value "" -Encoding UTF8 -ErrorAction Stop
         }
 
         if ($ExitCode -ne 0) {
@@ -125,17 +145,40 @@ function Invoke-Captured {
         }
     }
     finally {
+        $ErrorActionPreference = $PreviousErrorActionPreference
         foreach ($TemporaryPath in @($StdOutPath, $StdErrPath)) {
             if (Test-Path -LiteralPath $TemporaryPath) {
-                Remove-Item -LiteralPath $TemporaryPath -Force
+                Remove-Item -LiteralPath $TemporaryPath -Force -ErrorAction Stop
             }
         }
     }
 }
+
 try {
     New-Item -ItemType Directory -Path $RunDirectory | Out-Null
-    $Commit = (git rev-parse HEAD 2>&1 | Out-String).Trim()
-    $GitStatus = (git status --short 2>&1 | Out-String).Trim()
+    $PreviousErrorActionPreference = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = "Continue"
+
+        $Commit = (& git rev-parse HEAD 2>&1 | Out-String).Trim()
+        $CommitExitCode = $LASTEXITCODE
+
+        $GitStatus = (& git status --short 2>&1 | Out-String).Trim()
+        $GitStatusExitCode = $LASTEXITCODE
+    }
+    finally {
+        $ErrorActionPreference = $PreviousErrorActionPreference
+    }
+
+    if ($CommitExitCode -ne 0) {
+        throw "Unable to read the capture commit (git exit code $CommitExitCode)."
+    }
+    if ($GitStatusExitCode -ne 0) {
+        throw "Unable to recheck Git working-tree state (git exit code $GitStatusExitCode)."
+    }
+    if ($GitStatus) {
+        throw "The working tree changed after the initial check. Commit or stash changes before capturing."
+    }
 
     @(
         "Run ID: $RunId"
@@ -146,9 +189,19 @@ try {
     ) | Set-Content -Path (Join-Path $RunDirectory "environment.txt")
 
     Write-Host "`n--- setup_demo ---"
-    $global:LASTEXITCODE = 0
-    python scripts/setup_demo.py
-    $SetupExitCode = $LASTEXITCODE
+    # Keep this command attached to the console so setup_demo.py's confirmation
+    # prompt remains visible and interactive. Only change the native-stderr
+    # preference for this invocation; always check Python's real exit code.
+    $PreviousErrorActionPreference = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = "Continue"
+        $global:LASTEXITCODE = 0
+        python scripts/setup_demo.py
+        $SetupExitCode = $LASTEXITCODE
+    }
+    finally {
+        $ErrorActionPreference = $PreviousErrorActionPreference
+    }
 
     if ($SetupExitCode -ne 0) {
         throw "setup_demo failed with exit code $SetupExitCode."
