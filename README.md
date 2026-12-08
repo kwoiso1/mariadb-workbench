@@ -50,21 +50,59 @@ The completed Windows capture below records a successful run against source comm
 | UUID replication experiment | [Primary/replica log](results/20261208-clean01/uuid_replication_demo.txt) |
 | Capture completion | [Completion marker](results/20261208-clean01/CAPTURE_COMPLETE.txt) |
 
+The captured environment is documented in [the environment record](results/20261208-clean01/environment.txt). It records the machine, software versions, Docker configuration, and MariaDB server settings used for this run.
+
+**Captured machine and database environment**
+
+| Component | Recorded environment |
+|---|---|
+| Operating system | Windows 11 Home, 64-bit, build 26300 |
+| Computer | ASUS Vivobook S 15 M5506UA |
+| Processor | AMD Ryzen 7 8845HS, 8 cores / 16 logical processors |
+| System memory | 16 GB |
+| Python | 3.13.3 |
+| PyMySQL | 1.2.4 |
+| pytest | 9.2.0 |
+| Docker Desktop | 4.91.0 |
+| Docker Engine | 29.8.0 |
+| Docker Compose | 5.5.1 |
+| MariaDB | 11.8.9-MariaDB-ubu2404 |
+| MariaDB buffer pool | 128 MiB |
+| Transaction isolation | REPEATABLE-READ |
+| Server character set | utf8mb4 |
+| Server collation | utf8mb4_uca1400_ai_ci |
+| Performance Schema | OFF |
+
+The complete environment record also captures the MariaDB SQL mode, page size, connection limit, binary-log format, and InnoDB durability settings.
+
 The capture script requires a clean Git working tree and records the committed source revision before running. Accordingly, `20261208-clean01` is a completed clean-checkout verification of commit `6bfe4f5ed87812bed99f8cb00941c9795f81b8d3`; its 80-test result and experiment logs are direct evidence for that revision.
 
 ### Captured terminal output
 
+```text
 The following is an excerpt from the recorded concurrent application benchmark, not illustrative output. The complete run is available in [`concurrent_application_benchmark.txt`](results/20261208-clean01/concurrent_application_benchmark.txt), with machine-readable results in [`concurrent_application_benchmark.json`](results/20261208-clean01/concurrent_application_benchmark.json).
 
 ```text
-independent_principals workers= 1 conventional throughput=     5.79 op/s median=175.989 ms p95=200.399 ms errors=0 correctness=passed parity=True
-independent_principals workers= 1 native       throughput=     5.62 op/s median=179.239 ms p95=199.152 ms errors=0 correctness=passed parity=True
-independent_principals workers=16 conventional throughput=     9.23 op/s median=1693.647 ms p95=2136.111 ms errors=0 correctness=passed parity=True
-independent_principals workers=16 native       throughput=     9.76 op/s median=1602.463 ms p95=1972.862 ms errors=0 correctness=passed parity=True
-shared_principal         workers= 1 conventional throughput=     5.83 op/s median=170.931 ms p95=190.45 ms errors=0 correctness=passed parity=True
-shared_principal         workers= 1 native       throughput=     5.95 op/s median=168.6 ms p95=192.637 ms errors=0 correctness=passed parity=True
-shared_principal         workers=16 conventional throughput=     9.32 op/s median=1622.96 ms p95=2217.398 ms errors=0 correctness=passed parity=True
-shared_principal         workers=16 native       throughput=     9.68 op/s median=1612.983 ms p95=1882.979 ms errors=0 correctness=passed parity=True
+independent_principals workers= 1 conventional throughput=     6.11 op/s median= 167.866 ms p95= 186.211 ms errors=0 correctness=passed parity=True
+independent_principals workers= 1 native       throughput=     5.99 op/s median= 169.468 ms p95= 196.381 ms errors=0 correctness=passed parity=True
+independent_principals workers= 2 conventional throughput=     8.28 op/s median= 233.708 ms p95= 288.413 ms errors=0 correctness=passed parity=True
+independent_principals workers= 2 native       throughput=     8.27 op/s median= 234.828 ms p95= 280.013 ms errors=0 correctness=passed parity=True
+independent_principals workers= 4 conventional throughput=     9.77 op/s median= 396.600 ms p95= 481.342 ms errors=0 correctness=passed parity=True
+independent_principals workers= 4 native       throughput=     9.64 op/s median= 407.765 ms p95= 496.300 ms errors=0 correctness=passed parity=True
+independent_principals workers= 8 conventional throughput=    10.01 op/s median= 789.412 ms p95= 975.286 ms errors=0 correctness=passed parity=True
+independent_principals workers= 8 native       throughput=    10.20 op/s median= 767.050 ms p95= 953.267 ms errors=0 correctness=passed parity=True
+independent_principals workers=16 conventional throughput=    10.30 op/s median=1519.810 ms p95=1877.266 ms errors=0 correctness=passed parity=True
+independent_principals workers=16 native       throughput=    10.31 op/s median=1522.287 ms p95=1847.002 ms errors=0 correctness=passed parity=True
+shared_principal         workers= 1 conventional throughput=     6.11 op/s median= 162.419 ms p95= 187.144 ms errors=0 correctness=passed parity=True
+shared_principal         workers= 1 native       throughput=     6.12 op/s median= 164.922 ms p95= 192.636 ms errors=0 correctness=passed parity=True
+shared_principal         workers= 2 conventional throughput=     8.27 op/s median= 232.393 ms p95= 286.816 ms errors=0 correctness=passed parity=True
+shared_principal         workers= 2 native       throughput=     8.20 op/s median= 234.806 ms p95= 282.878 ms errors=0 correctness=passed parity=True
+shared_principal         workers= 4 conventional throughput=     9.64 op/s median= 410.245 ms p95= 485.817 ms errors=0 correctness=passed parity=True
+shared_principal         workers= 4 native       throughput=     9.66 op/s median= 404.419 ms p95= 482.213 ms errors=0 correctness=passed parity=True
+shared_principal         workers= 8 conventional throughput=     9.98 op/s median= 781.763 ms p95= 969.318 ms errors=0 correctness=passed parity=True
+shared_principal         workers= 8 native       throughput=    10.01 op/s median= 779.125 ms p95= 970.683 ms errors=0 correctness=passed parity=True
+shared_principal         workers=16 conventional throughput=    10.15 op/s median=1540.631 ms p95=1848.248 ms errors=0 correctness=passed parity=True
+shared_principal         workers=16 native       throughput=    10.14 op/s median=1537.469 ms p95=1807.983 ms errors=0 correctness=passed parity=True
 ```
 
 The captured test summary is **80 passed in 12.72 seconds**; see the [full pytest log](results/20261208-clean01/pytest.txt). The complete SQL tutorial outputs are preserved as separate capture logs and linked below. The setup script's output was displayed interactively during the capture; the current capture script does not write that interactive output to a standalone `setup_demo.txt` file, so it is not represented here as a saved transcript.
@@ -298,7 +336,17 @@ c8473ddd-f849-4cfa-9915-6724799e4891    01a25691-e4fb-723c-a39b-f8f28b0c8d92
 
 In the captured storage experiment, native UUID storage used approximately **28.4% less estimated InnoDB allocation** across the tested parent and child tables than `CHAR(36)`. This is a result for the project's schema and row counts, not a universal storage ratio. The v4/v7 experiment is separate: its insertion-order percentage is a locality indicator, not a page-split counter.
 
-MariaDB documents UUID generation functions as unsafe for statement-based replication because they are non-deterministic. The isolated replication lab demonstrates the warning and verifies that UUIDv4/v7 values generated on the primary are replicated consistently when unsafe statements are logged using `MIXED`/row events. Run it with:
+MariaDB documents UUID generation functions as unsafe for statement-based replication because they are non-deterministic. The captured replication experiment records the warning under statement-based logging and then checks primary/replica equality using `MIXED` logging:
+
+| Experiment | Statement-based logging | MIXED logging |
+|---|---|---|
+| UUIDv4 generated on primary | MariaDB emitted unsafe-statement warning 1592. | Primary and replica contained the same generated UUIDv4 value. |
+| UUIDv7 generated on primary | MariaDB emitted unsafe-statement warning 1592. | Primary and replica contained the same generated UUIDv7 value. |
+| Replication threads | — | I/O and SQL threads reported running. |
+
+The captured log is [`uuid_replication_demo.txt`](results/20261208-clean01/uuid_replication_demo.txt). This demonstrates why statement-based logging is unsafe for non-deterministic UUID generation and records successful value replication with the tested `MIXED` configuration. It is an isolated correctness experiment, not a replication performance benchmark.
+
+Run it with:
 
 ```bash
 python scripts/replication_demo.py
@@ -566,15 +614,21 @@ The capture for `20261208-clean01` includes the outputs from both tutorial execu
 
 ## 8. Tests and correctness
 
-The test suite covers:
+The captured suite contains 80 passing tests across these nine modules:
 
-- Conventional/native backend parity for principal creation, permission comparison and reconciliation, idempotence, audit history, validation, and schema types.
-- Database UUID defaults, UUIDv4/v7 values, and schema constraints.
-- Duplicate-elimination semantics for `EXCEPT` and `INTERSECT`, plus validation of set-operation inputs.
-- Concurrent operations using independent connections, including concurrent reconciliations, desired-permission updates racing with reconciliation, audit consistency, and independence between locks on different principals.
-- Failure handling and transaction rollback using an injected database failure.
-- Query-plan diagnostics.
-- Replication credential loading and concurrent benchmark correctness, cleanup, and validation.
+| Test module | Verified behaviour |
+|---|---|
+| `test_backend_parity.py` | Conventional/native parity; principal creation; duplicate and invalid inputs; permission comparison; reconciliation and idempotence; audit history; missing-principal errors; schema UUID types; transaction rollback. |
+| `test_concurrency.py` | Simultaneous reconciliations; desired-permission updates racing with reconciliation; audit consistency; rollback under locking; independent locks for different principals. |
+| `test_concurrent_application_benchmark.py` | Percentile calculations; operation correctness checks; detection of permission divergence; exact-prefix cleanup. |
+| `test_database.py` | Native UUID type; insert/delete `RETURNING`; duplicate UUID rejection; schema constraints; UUIDv7 generation. |
+| `test_failure_modes.py` | Database errors during reconciliation roll back permission and audit changes. |
+| `test_query_plan_diagnostics.py` | Active native query shapes produce JSON `EXPLAIN` plans. |
+| `test_replication_credentials.py` | Replication password is required and credentials are loaded without being printed. |
+| `test_set_operation_semantics.py` | `EXCEPT`, `INTERSECT`, and grouped comparison eliminate duplicate rows as expected. |
+| `test_set_operations_validation.py` | SQL identifiers and `RETURNING` column lists are validated, including malformed injection-shaped identifiers. |
+
+The archived run collected and passed all 80 tests. See the [complete pytest transcript](results/20261208-clean01/pytest.txt).
 
 Run the suite after initializing both application databases:
 
@@ -731,6 +785,63 @@ The benchmark used 25 measured rounds and 5 warmups per batch size. Both impleme
 | DELETE | 1,000 | 86.554 ms | 73.673 ms | +13.22% |
 
 The timing differences are mixed at smaller batch sizes. The architectural benefit is that the modifying statement returns the affected rows, avoiding a separate retrieval operation when the application needs those values.
+
+### Concurrent application benchmark
+
+The concurrent benchmark measures complete application operations: setting a principal's desired permissions, reconciling the effective permissions, and reading the resulting permissions. It runs with 1, 2, 4, 8, and 16 workers in two scenarios:
+
+- **Independent principals:** each worker operates on its own principal.
+- **Shared principal:** workers concurrently update and reconcile the same principal.
+
+Each configuration uses three measured rounds and five operations per worker per round, after a complete application-operation warmup. Setup and cleanup are outside the timed section. The conventional/native execution order alternates. The JSON output records throughput, latency percentiles, errors, correctness, parity, and transient shared-principal mismatches.
+
+**Independent principals**
+
+| Workers | Backend | Throughput (op/s) | Median (ms) | p95 (ms) |
+|---:|---|---:|---:|---:|
+| 1 | Conventional | 6.11 | 167.866 | 186.211 |
+| 1 | Native | 5.99 | 169.468 | 196.381 |
+| 2 | Conventional | 8.28 | 233.708 | 288.413 |
+| 2 | Native | 8.27 | 234.828 | 280.013 |
+| 4 | Conventional | 9.77 | 396.600 | 481.342 |
+| 4 | Native | 9.64 | 407.765 | 496.300 |
+| 8 | Conventional | 10.01 | 789.412 | 975.286 |
+| 8 | Native | 10.20 | 767.050 | 953.267 |
+| 16 | Conventional | 10.30 | 1519.810 | 1877.266 |
+| 16 | Native | 10.31 | 1522.287 | 1847.002 |
+
+**Shared principal**
+
+| Workers | Backend | Throughput (op/s) | Median (ms) | p95 (ms) |
+|---:|---|---:|---:|---:|
+| 1 | Conventional | 6.11 | 162.419 | 187.144 |
+| 1 | Native | 6.12 | 164.922 | 192.636 |
+| 2 | Conventional | 8.27 | 232.393 | 286.816 |
+| 2 | Native | 8.20 | 234.806 | 282.878 |
+| 4 | Conventional | 9.64 | 410.245 | 485.817 |
+| 4 | Native | 9.66 | 404.419 | 482.213 |
+| 8 | Conventional | 9.98 | 781.763 | 969.318 |
+| 8 | Native | 10.01 | 779.125 | 970.683 |
+| 16 | Conventional | 10.15 | 1540.631 | 1848.248 |
+| 16 | Native | 10.14 | 1537.469 | 1807.983 |
+
+All 20 configurations recorded zero application errors, passed their correctness checks, and reported backend parity.
+
+In the shared-principal scenario, the JSON also records transient read mismatches while workers are concurrently changing the same principal:
+
+| Workers | Conventional mismatches | Native mismatches |
+|---:|---:|---:|
+| 1 | 0 | 0 |
+| 2 | 5 | 9 |
+| 4 | 10 | 11 |
+| 8 | 69 | 42 |
+| 16 | 98 | 53 |
+
+These are intermediate observations, not failed final states. Setting desired permissions, reconciling, and reading permissions are separate application operations. Another worker can change the shared principal between those operations, so an individual read can observe a state that is immediately superseded. The benchmark checks final convergence after the workers finish; the recorded overall correctness result passed.
+
+The results show throughput increasing with worker count before levelling off around 10 operations per second on this captured environment. At higher worker counts, operation latency rises substantially. The conventional and native implementations have similar throughput in these tests; the measurements do not establish a general concurrency-performance advantage for either backend.
+
+Sources: [readable benchmark output](results/20261208-clean01/concurrent_application_benchmark.txt) and [machine-readable JSON results](results/20261208-clean01/concurrent_application_benchmark.json).
 
 ### Overall findings
 
