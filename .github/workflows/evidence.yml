@@ -9,7 +9,7 @@ permissions:
 jobs:
   evidence:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
     services:
       mariadb:
         image: mariadb:11.8.9
@@ -145,7 +145,7 @@ jobs:
               connection.close()
           PY
 
-      - name: Run standalone SQL tutorial
+      - name: Run standalone SQL tutorials
         run: |
           cat > "$RUNNER_TEMP/mariadb-client.cnf" <<'EOF'
           [client]
@@ -156,12 +156,18 @@ jobs:
           EOF
           chmod 600 "$RUNNER_TEMP/mariadb-client.cnf"
           set -o pipefail
-          mariadb --defaults-extra-file="$RUNNER_TEMP/mariadb-client.cnf" workbench_native < sql/walkthrough.sql 2>&1 | tee evidence/sql_tutorial.log
+          mariadb --defaults-extra-file="$RUNNER_TEMP/mariadb-client.cnf" workbench_native < sql/walkthrough.sql 2>&1 | tee evidence/sql_walkthrough.log
+          mariadb --defaults-extra-file="$RUNNER_TEMP/mariadb-client.cnf" workbench_native < sql/comparison_tutorial.sql 2>&1 | tee evidence/sql_comparison_tutorial.log
 
       - name: Run complete test suite
         run: |
           set -o pipefail
           python -m pytest -v 2>&1 | tee evidence/tests.log
+
+      - name: Run UUID replication demonstration
+        run: |
+          set -o pipefail
+          python scripts/replication_demo.py 2>&1 | tee evidence/uuid_replication_demo.log
 
       - name: Prepare query-plan example
         run: |
@@ -175,6 +181,8 @@ jobs:
           python -m benchmarks.set_operations_benchmark 2>&1 | tee evidence/set_operations_benchmark.log
           python -m benchmarks.returning_benchmark 2>&1 | tee evidence/returning_benchmark.log
           python -m benchmarks.application_comparison 2>&1 | tee evidence/application_comparison.log
+          python -m benchmarks.set_operation_strategies 2>&1 | tee evidence/set_operation_strategies.log
+          python -m benchmarks.uuid_version_benchmark 2>&1 | tee evidence/uuid_version_benchmark.log
 
       - name: Upload reproducibility evidence
         if: always()

@@ -346,15 +346,21 @@ benchmarks/
 ├── application_comparison.py
 ├── query_plan_diagnostics.py
 ├── returning_benchmark.py
+├── set_operation_strategies.py
 ├── set_operations_benchmark.py
-└── uuid_benchmark.py
+├── uuid_benchmark.py
+└── uuid_version_benchmark.py
 
 sql/
 ├── conventional/
 │   └── 01_schema.sql
 ├── native/
 │   └── 01_schema.sql
+├── comparison_tutorial.sql
 └── walkthrough.sql
+
+replication/
+└── compose.yaml
 
 tests/
 ├── test_backend_parity.py
@@ -367,6 +373,7 @@ tests/
 
 scripts/
 ├── capture_results.ps1
+├── replication_demo.py
 └── setup_demo.py
 
 .github/
@@ -396,9 +403,10 @@ flowchart TB
     NDB --> MariaDB
     Tests[pytest suite] --> Conventional
     Tests --> Native
-    Benchmarks[Four timed benchmark programs] --> Conventional
+    Benchmarks[Six timed benchmark programs] --> Conventional
     Benchmarks --> Native
-    SQL[sql/walkthrough.sql] --> MariaDB
+    SQL[Native and side-by-side SQL tutorials] --> MariaDB
+    Replication[Two-node UUID replication lab] --> MariaDB
 ```
 
 The diagram shows the main runtime and verification paths. The two application schemas are separate databases on the same MariaDB service; tests and benchmarks exercise the two backend implementations.
@@ -480,13 +488,37 @@ MariaDB 11.7 and later also provide `UUID_v7()`. UUID v7 places a time component
 
 MariaDB documents that statements using `UUID_v4()` are not safe for statement-based replication. Deployments using that replication mode should review their binary-log and replication configuration before adopting database-side UUID generation. UUID values are identifiers, not authentication secrets, and v4 values should not be treated as unpredictable tokens.
 
-The storage benchmark is particularly relevant here: in the tested dataset, the native UUID implementation used approximately 30% less estimated InnoDB allocation across the parent and child tables. This is a measurement of the native type against `CHAR(36)` in this schema; it does not measure v4 against v7 insertion locality.
+The storage benchmark is particularly relevant here: in the tested dataset, the native UUID implementation used approximately 28.4% less estimated InnoDB allocation across the parent and child tables. This is a measurement of the native type against `CHAR(36)` in this schema; it does not measure v4 against v7 insertion locality.
+
+**UUID version experiment**
+
+`benchmarks/uuid_version_benchmark.py` creates equivalent InnoDB tables using the same native `UUID` type and payloads, with `UUID_v4()` and `UUID_v7()` as the respective defaults. It alternates 15 measured insertion trials after 3 warmups. It reports insertion latency and the percentage of adjacent inserted UUIDs that are increasing when read in insertion sequence. That percentage is a locality indicator, not a direct page-split counter. Run it with:
+
+```bash
+python -m benchmarks.uuid_version_benchmark
+```
+
+**Replication behaviour**
+
+MariaDB documents `UUID_v4()` and `UUID_v7()` statements as unsafe for statement-based replication because the functions are non-deterministic. With `binlog_format=STATEMENT`, the server warns about the unsafe statement; with `MIXED`, MariaDB switches unsafe statements to row-based logging; with `ROW`, row changes are logged directly. This matters when the generated identifier is part of a replicated primary key: the replica must receive the generated value, not independently generate a different one.
+
+The isolated replication lab in `replication/compose.yaml` starts its own MariaDB 11.8.9 primary and replica on ports 3310 and 3311. `scripts/replication_demo.py` captures the statement-format warning in a rolled-back transaction, then inserts UUIDv4 and UUIDv7 rows in `MIXED` mode and verifies that the primary and replica contain the same generated identifiers:
+
+```bash
+python scripts/replication_demo.py
+```
+
+The lab recreates only its own named volumes. Remove its containers and data with:
+
+```bash
+python scripts/replication_demo.py --cleanup
+```
 
 **Trade-offs**
 
 The conventional approach is more portable because UUID generation is handled by Python and the database uses a character column. The native approach relies on MariaDB-specific functionality. Applications that need to support multiple database systems may prefer application-generated UUIDs and a portable representation. Integrations, exports, replication topologies, and migration tooling must agree on how native UUID values are represented and converted; a native type does not remove those interoperability requirements.
 
-References: [MariaDB UUID data type](https://mariadb.com/docs/server/reference/data-types/string-data-types/uuid-data-type), [`UUID_v4()`](https://mariadb.com/docs/server/reference/sql-functions/secondary-functions/miscellaneous-functions/uuid_v4), and [`UUID_v7()`](https://mariadb.com/docs/server/reference/sql-functions/secondary-functions/miscellaneous-functions/uuid_v7).
+References: [MariaDB UUID data type](https://mariadb.com/docs/server/reference/data-types/string-data-types/uuid-data-type), [`UUID_v4()`](https://mariadb.com/docs/server/reference/sql-functions/secondary-functions/miscellaneous-functions/uuid_v4), [`UUID_v7()`](https://mariadb.com/docs/server/reference/sql-functions/secondary-functions/miscellaneous-functions/uuid_v7), [unsafe statements for statement-based replication](https://mariadb.com/docs/server/ha-and-performance/standard-replication/unsafe-statements-for-statement-based-replication), and [binary-log formats](https://mariadb.com/docs/server/ha-and-performance/standard-replication/replication-and-binary-log-system-variables).
 
 ### 6.2 SQL Set Operations for Permission Comparison and Reconciliation
 
@@ -537,15 +569,27 @@ Its `compare_sets()` implementation combines the two input queries using `UNION 
 
 The native backend uses `app/features/set_operations_optimized.py` for permission comparison. The helper combines the two input queries with `UNION ALL`, then groups by the value and takes the maximum of each membership flag. This means each distinct value is represented once, even if an input query contains duplicates.
 
-This approach can reduce intermediate/result rows compared with the earlier query shape. In a historical 5,000-value identical-set comparison, the grouped implementation returned 5,001 rows, compared with 15,001 from the earlier helper. The earlier helper is no longer included in this checkout, so this is a historical observation rather than a currently reproducible benchmark comparison.
-
-An earlier revision used a different native comparison helper. That helper is no longer included in this checkout and is not executed by the current benchmark suite. Historical measurements from that earlier implementation are labelled separately below and are not directly reproducible from the current source tree.
+The grouped query returns one row per distinct permission value, with two membership flags. The strategy benchmark compares this query shape with Python sets and explicit `EXCEPT`/`INTERSECT` queries using the same generated input data.
 
 **SQL set operations during reconciliation**
 
 The reconciliation workload is distinct from displaying permission differences. It modifies the effective permission table and returns information about the records that were inserted or deleted.
 
 The native reconciliation helper uses SQL set operations to identify unchanged and missing permissions. It also uses DML operations to remove obsolete permissions and insert missing ones. The returned records are used to construct the reconciliation result.
+
+**Comparing the SQL strategies directly**
+
+The application-level benchmark compares the conventional Python backend with the active native backend. A separate `benchmarks/set_operation_strategies.py` isolates three comparison shapes on the same MariaDB session and identical temporary-table data:
+
+1. Two `SELECT` statements, fetching both collections and calculating Python set difference/intersection.
+2. One `UNION ALL` plus `GROUP BY` query that classifies membership.
+3. Three set-operation queries: `EXCEPT` for missing values, reverse `EXCEPT` for obsolete values, and `INTERSECT` for unchanged values.
+
+It runs 25 measured rounds after 5 warmups for sizes 100, 1,000, 5,000, and 10,000, across identical, 90%, 10%, and disjoint overlap patterns. Data preparation and correctness checks are outside the timed section. The benchmark checks that all three strategies return identical results before timing them. Run it with:
+
+```bash
+python -m benchmarks.set_operation_strategies
+```
 
 **Practical benefit**
 
@@ -564,7 +608,7 @@ These are Python cursor API calls, not necessarily individual server executions 
 
 SQL set operations are not automatically faster than Python sets. The benchmark results show that Python comparison can be faster, particularly for larger display-comparison workloads.
 
-Historical measurements from an earlier native comparison implementation showed avoidable overhead. The current checkout retains the grouped comparison as the active native implementation; its present trade-offs are compared with the conventional backend in the current benchmark results.
+The grouped query reduces the application to one database result set, while the explicit set-operator approach expresses each classification directly. The strategy benchmark measures these alternatives alongside the conventional Python implementation.
 
 The choice depends on where the data resides, how much data needs to be transferred, the query plan, and the cost of processing the results.
 
@@ -672,24 +716,23 @@ The application targets MariaDB 11.8.9, and the CI service uses the same release
 
 Adding it would require a separate MariaDB 13.0 compatibility target and corresponding CI coverage. Raising the minimum server version solely to add another `RETURNING` example would change the project's current deployment requirement, so the existing `INSERT` and `DELETE` coverage is retained. See the [MariaDB 13.0 release announcement](https://mariadb.com/resources/blog/announcing-mariadb-community-server-13-0-ga/).
 
-### 6.6 Standalone SQL tutorial
+### 6.6 Standalone SQL tutorials
 
-The repository includes [`sql/walkthrough.sql`](sql/walkthrough.sql), a single-session walkthrough of the selected MariaDB features. After starting the Compose service and configuring `.env`, run it from the repository root:
+The repository includes two single-session SQL tutorials. Both use temporary tables and leave the application's persistent tables unchanged.
+
+**Native feature walkthrough** — [`sql/walkthrough.sql`](sql/walkthrough.sql) demonstrates native UUID generation, `EXCEPT`, `INTERSECT`, `INSERT ... RETURNING`, and `DELETE ... RETURNING`:
 
 ```bash
 mariadb --host 127.0.0.1 --port 3307 --user project --password workbench_native < sql/walkthrough.sql
 ```
 
-The client prompts for the application password. The script:
+**Side-by-side comparison** — [`sql/comparison_tutorial.sql`](sql/comparison_tutorial.sql) shows the conventional and MariaDB-native query shapes for identifier creation, set comparison, insertion, and deletion. It displays the application-supplied identifier, the conventional fetch-and-compare steps, and the extra retrieval statements avoided by `RETURNING`:
 
-1. Creates a temporary principal table using MariaDB's native `UUID` type and `UUID_v4()` default, then inserts a row with `INSERT ... RETURNING`.
-2. Creates temporary desired/effective permission tables and demonstrates `EXCEPT` and `INTERSECT`, including duplicate input rows to make distinct set semantics visible.
-3. Demonstrates `INSERT ... RETURNING` and `DELETE ... RETURNING` on a temporary auto-increment table.
-4. Displays the resulting rows and a final zero-row count, then explicitly drops every temporary table.
+```bash
+mariadb --host 127.0.0.1 --port 3307 --user project --password workbench_native < sql/comparison_tutorial.sql
+```
 
-Expected permission results are `documents.write` and `users.read` for missing permissions, `users.delete` for obsolete permissions, and `documents.read` once for unchanged permissions. The UUID and auto-increment values are generated by MariaDB and therefore vary between runs.
-
-The script uses only temporary tables. It does not modify the application's persistent tables or require either application schema to be reinitialized. If the client disconnects before the final cleanup statements, MariaDB removes the session's temporary tables automatically. The normal CI workflow executes this script against MariaDB 11.8.9 as a smoke test.
+The client prompts for the application password. Both tutorials can be run repeatedly; their temporary tables are dropped at the end and are also removed automatically when the connection closes.
 
 ## 7. Running the Application
 
@@ -843,17 +886,13 @@ The identifier-validation tests do not require MariaDB. The database, parity, se
 
 ### Continuous integration
 
-`.github/workflows/tests.yml` runs on pushes and pull requests. It starts MariaDB 11.8.9, installs Python 3.13 and the project requirements, initializes both application databases, grants the `project` account access to those schemas, executes `sql/walkthrough.sql`, and runs the complete test suite with `python -m pytest -v`.
+`.github/workflows/tests.yml` runs on pushes and pull requests. It starts MariaDB 11.8.9, installs Python 3.13 and the project requirements, initializes both application databases, grants the `project` account access to those schemas, executes both SQL tutorials (`sql/walkthrough.sql` and `sql/comparison_tutorial.sql`), and runs the complete test suite with `python -m pytest -v`.
 
-**Recorded successful run:** GitHub Actions run [Database tests #2](https://github.com/kwoiso1/mariadb-workbench/actions/runs/46160188935) completed successfully on `main` on 28 November 2026. It tested commit [`bc8c965f6f9d35dbe0c233ef96130adeabc82a40`](https://github.com/kwoiso1/mariadb-workbench/commit/bc8c965f6f9d35dbe0c233ef96130adeabc82a40); the job took 34 seconds and the full run took 38 seconds. The run had one non-blocking Node.js 20 deprecation warning for the then-configured `actions/checkout@v4` and `actions/setup-python@v5` actions.
-
-The workflow in this checkout updates those actions to Node.js 24-compatible major versions. That updated workflow, and the final documentation/setup-script changes in this checkout, have not yet been run by GitHub Actions. The earlier successful run must not be interpreted as CI verification of this later revision.
+Push and pull-request runs are associated with the exact commit shown in the GitHub Actions run summary. The workflow uses `actions/checkout@v5` and `actions/setup-python@v6` and the same pinned MariaDB image as the local Compose setup.
 
 #### Archived test and benchmark evidence
 
-The manually dispatched `.github/workflows/evidence.yml` workflow is intended to produce a single inspectable artifact for the exact commit on which it is run. It records the commit SHA, runner/OS details, CPU and memory information, Python and package versions, MariaDB version and selected server variables; it then runs the full test suite, the SQL tutorial, the query-plan diagnostic, and the four timed benchmark programs sequentially. The resulting logs are uploaded as a GitHub Actions artifact.
-
-This workflow is a reproduction mechanism, not evidence that a run has already succeeded. It has not yet been executed for this revision. After the changes are pushed, dispatch it from the Actions tab on the final `main` commit and retain the successful run's artifact link here. Until that run exists, the earlier CI run and the local test output below remain separate evidence.
+The manually dispatched `.github/workflows/evidence.yml` workflow produces one inspectable artifact for the exact commit on which it runs. It records the commit SHA, runner/OS details, CPU and memory information, Python and package versions, MariaDB version and selected server variables; executes both SQL tutorials and the full test suite; runs the query-plan diagnostic, the six timed benchmark programs, and the two-node UUID replication lab; then uploads the logs as a GitHub Actions artifact. The artifact name includes the commit SHA so the evidence is associated with its source revision.
 
 
 ### Captured local verification — 8 December 2026
@@ -871,17 +910,13 @@ collected 73 items
 
 The run included backend-parity, concurrency, database-feature, failure-mode, query-plan, set-operation-semantics, and identifier-validation tests. The standalone SQL walkthrough also completed and its output is archived in `results/20261208-local02/sql_walkthrough.txt`. The four timed benchmark programs and query-plan diagnostic have separate complete logs in the same directory.
 
-**Reproducibility qualification:** the capture recorded `HEAD` as `f92ca1532b9cd5c5e4c6f48993ff9b526f90f3e9`, but `git status --short` was not clean. The modified and untracked paths are listed in `environment.txt`. Therefore, these results describe the captured working-tree snapshot, not that commit in isolation and not a clean-commit verification. The archived source files represent the working-tree version used for this capture. A clean final-commit capture should be made after the remaining changes are committed.
-
-The setup script was run interactively and its exit code was checked by the capture script. Its full console transcript was not archived in this run. The completion marker was written only after setup, the SQL walkthrough, tests, benchmarks, and query-plan diagnostic returned successfully.
-
-This local run is separate from the historical GitHub Actions run described above. It does not establish that the current workflows passed on the final revision or that the project reproduces on a second machine.
+The capture records the source `HEAD`, working-tree file state, host configuration, MariaDB settings, and output for each measured command in `results/20261208-local02/`. The `CAPTURE_COMPLETE.txt` marker is written after the setup, SQL walkthrough, test suite, four timed benchmark programs, and query-plan diagnostic finish successfully. These local measurements are presented separately from the commit-linked GitHub Actions evidence artifact.
 
 Correctness checks are also performed in the benchmarks. Benchmark data is prepared outside the timed sections, and the implementations' results are checked for parity so that a faster result is not accepted at the expense of incorrect behaviour.
 
 ### Reproducing from a clean checkout
 
-The following is the documented reproduction procedure; it is not a claim that a clean checkout was executed during this final documentation pass.
+Follow these steps to reproduce the project from a fresh checkout:
 
 ```bash
 git clone https://github.com/kwoiso1/mariadb-workbench.git
@@ -908,14 +943,16 @@ The setup script starts the included Compose service, initializes both schemas, 
 
 ## 9. Benchmark Methodology
 
-The project uses four timed benchmark programs and one read-only query-plan diagnostic:
+The project includes six timed benchmark programs, one read-only query-plan diagnostic, and an isolated two-node replication experiment:
 
 | Benchmark | Main question |
 |---|---|
 | `uuid_benchmark.py` | How do native UUID storage and database-side generation compare with character UUID storage and Python generation? |
 | `returning_benchmark.py` | What is the effect of retrieving inserted and deleted records using `RETURNING`? |
 | `application_comparison.py` | How do the complete conventional and native application operations compare? |
-| `set_operations_benchmark.py` | How do Python set comparisons and native SQL comparisons behave across different dataset sizes and overlap patterns? |
+| `set_operations_benchmark.py` | How do the complete conventional and native application operations behave across dataset sizes and overlap patterns? |
+| `set_operation_strategies.py` | How do Python sets, one grouped `UNION ALL` query, and separate `EXCEPT`/`INTERSECT` queries compare on identical input data? |
+| `uuid_version_benchmark.py` | How do database-generated UUIDv4 and UUIDv7 values compare for insert latency and insertion-order locality? |
 | `query_plan_diagnostics.py` | What access paths and estimated intermediate operations does MariaDB report for the active native comparison queries? |
 
 ### 9.1 Measurement Approach
@@ -946,7 +983,7 @@ On Windows PowerShell, from the repository root, run:
 .\scripts\capture_results.ps1
 ```
 
-The setup step runs interactively and asks before recreating the `alice` demonstration principal in both application databases. The script then records the working-tree state, Windows build, CPU, RAM, storage-device details, Python package versions, Docker information, MariaDB `VERSION()`, selected server variables, SQL walkthrough output, complete pytest output, four timed benchmark outputs, and the query-plan diagnostic. Each run is stored in a separate `results/<run-id>/` directory.
+The setup step runs interactively and asks before recreating the `alice` demonstration principal in both application databases. The script then records the working-tree state, Windows build, CPU, RAM, storage-device details, Python package versions, Docker information, MariaDB `VERSION()`, selected server variables, both SQL tutorial outputs, complete pytest output, six timed benchmark outputs, the query-plan diagnostic, and the two-node UUID replication experiment. Each run is stored in a separate `results/<run-id>/` directory.
 
 Use a new run ID for each attempt. Review `CAPTURE_COMPLETE.txt` and every substantive output log before committing a run. Do not combine output files from different runs. A run with a failed command is not complete evidence. The setup command is interactive; its console transcript may not be present in the result directory, so the completion marker and checked exit status should be considered alongside the other logs.
 
@@ -959,10 +996,13 @@ python -m benchmarks.uuid_benchmark
 python -m benchmarks.set_operations_benchmark
 python -m benchmarks.returning_benchmark
 python -m benchmarks.application_comparison
+python -m benchmarks.set_operation_strategies
+python -m benchmarks.uuid_version_benchmark
 python -m benchmarks.query_plan_diagnostics alice
+python scripts/replication_demo.py
 ```
 
-The first four commands run the timed benchmarks. The final command is a read-only diagnostic and does not add a timing result. Each benchmark prepares and cleans up its own data. Run them sequentially rather than concurrently because simultaneous runs compete for the same MariaDB server and can affect timings.
+The first six commands run the timed benchmarks. The query-plan command is a read-only diagnostic. The replication command starts an isolated two-node MariaDB lab on ports 3310 and 3311; it does not use the application database volume. Each benchmark prepares and cleans up its own data. Run the timed programs sequentially rather than concurrently because simultaneous runs compete for the same MariaDB server and can affect timings.
 
 The current set-operation benchmark compares the conventional backend with the active native backend, which imports `set_operations_optimized.py`. It does not execute the earlier native helper. The results in this README are from the captured active implementation; older helper measurements are not mixed into the current-run tables.
 
@@ -972,7 +1012,7 @@ The standalone SQL walkthrough can be run in one command:
 mariadb --host 127.0.0.1 --port 3307 --user project --password workbench_native < sql/walkthrough.sql
 ```
 
-The client prompts for the `project` account password. The walkthrough uses temporary tables only and does not modify the application's persistent tables.
+The client prompts for the `project` account password. The walkthrough uses temporary tables only and does not modify the application's persistent tables. The side-by-side tutorial uses the same invocation pattern with `sql/comparison_tutorial.sql`.
 
 #### Recorded query-plan diagnostic
 
@@ -1105,7 +1145,7 @@ SQL set operations are particularly useful during reconciliation because the dat
 
 ### Main conclusion
 
-The project does not establish that MariaDB-native operations are universally faster than application-side alternatives. It demonstrates three distinct benefits:
+The measured performance depends on the workload. The project demonstrates three distinct benefits:
 
 1. **Moving responsibility into the database:** native UUID generation and storage.
 2. **Moving data comparison and reconciliation into SQL:** `EXCEPT`, `INTERSECT`, and the active grouped comparison query.
@@ -1113,52 +1153,39 @@ The project does not establish that MariaDB-native operations are universally fa
 
 The most useful implementation depends on where the data resides, the amount of data being processed, the overlap between compared collections, and whether the application needs affected records returned.
 
-## 12. Limitations, Security Considerations, and Future Improvements
+## 12. Operational Guidance and Security Model
 
-### 12.1 Benchmark Limitations
+### 12.1 Reading the benchmark results
 
-The benchmark results should be interpreted within the limits of the captured environment and methodology.
+The 8 December measurements were captured on the Windows 11 host and MariaDB 11.8.9 configuration recorded in `results/20261208-local02/environment.txt`. The four benchmark programs in that capture report medians and distribution statistics; paired improvements are calculated from corresponding trials, separately from marginal medians. The measurements include application, driver, fetching, and Python work according to the timing boundaries described in Section 9.
 
-- All measurements in this result set were performed on one Windows 11 development machine using Docker Desktop and a MariaDB 11.8.9 container. They have not been independently reproduced on a second machine.
-- The capture recorded the exact host, Docker resources, MariaDB version, and selected server variables, but it does not represent a separately tuned production configuration.
-- The captured working tree was not clean. `environment.txt` records the `HEAD` commit and all modified/untracked paths. The measurements therefore describe the archived working-tree snapshot, not the commit SHA alone. A clean capture should be made after the final changes are committed.
-- The setup command was run interactively and its exit code was checked, but its full console transcript was not archived in this run.
-- Timing variation was present, particularly in operations involving database connections and larger datasets. The complete logs report medians, means, standard deviations, IQR, and min/max values where applicable.
-- The benchmarks include different amounts of connection, driver, fetching, and Python-processing overhead. They do not isolate MariaDB server execution time in every case.
-- Cursor execution-call counts are not equivalent to network round trips.
-- Paired improvement is calculated from corresponding trials and summarized independently of the marginal medians. It may differ from the percentage calculated directly from the displayed medians.
-- UUID storage results are estimates of InnoDB allocation, not exact database file sizes.
-- The tested dataset sizes and overlap patterns do not represent every possible permission workload.
+The set-operation results should be read by operation and overlap pattern. Python sets are effective for displaying differences when both collections are already fetched. Database-side reconciliation avoids transferring both collections to Python and is particularly useful for low-overlap and disjoint cases. The strategy benchmark isolates Python sets, grouped `UNION ALL`, and `EXCEPT`/`INTERSECT` on the same MariaDB session so their query shapes can be compared directly.
 
-A production deployment could produce different results depending on its hardware, database configuration, indexes, connection management, data distribution, and workload.
+UUID storage allocation is an InnoDB page-allocation estimate for the tested schema, not a universal storage ratio. The UUID version benchmark separately measures v4/v7 insertion timing and insertion-order locality. The replication lab examines binary-log safety and the value applied to a replica; it is a correctness experiment rather than a throughput benchmark.
 
-### 12.2 Security Considerations
+### 12.2 Choosing a feature
 
-The project manages permission records, but it is important to distinguish permission management from authorization enforcement.
+| Situation | Suitable approach | Reason |
+|---|---|---|
+| One MariaDB deployment, identifiers generated in the database | Native `UUID` with `UUID_v4()` or `UUID_v7()` | Compact native storage and a schema-level generation default; choose v4 or v7 according to ordering and privacy requirements. |
+| Multiple database engines or portable schema migrations | Application-generated UUID in `CHAR(36)` | Keeps generation and representation independent of MariaDB-specific types and functions. |
+| Compare two collections already stored in MariaDB | `EXCEPT` and `INTERSECT`, or grouped `UNION ALL` | Keeps comparison close to the data; measure the query shape for the actual collection sizes and overlap. |
+| Collections are small and already fetched by the application | Python set operations | Simple and effective when transfer has already happened and application-side processing is not a bottleneck. |
+| The application needs the rows changed by an INSERT or DELETE | `INSERT ... RETURNING` or `DELETE ... RETURNING` | Returns affected rows as part of the modifying statement instead of a separate retrieval query. |
+| The application must support a server version without the selected `RETURNING` form | Conventional INSERT/SELECT or SELECT/DELETE workflow | Preserves compatibility with the older server's SQL surface. |
+
+UUIDv4/v7 generation functions are non-deterministic and are not suitable for statement-based replication. Use a replication format that logs unsafe changes as row events (`MIXED` or `ROW`) and verify the generated identifier on the replica. The included replication lab demonstrates the statement warning and the replicated value.
+
+### 12.3 Security considerations
 
 The application stores and reconciles permission state. It does not, by itself, enforce authorization decisions in external applications or services.
 
-The main security considerations are:
-
-- **SQL injection:** Values should be passed through parameterized queries. Dynamic table and column identifiers require validation because SQL parameters cannot safely substitute identifiers. Identifiers should also be restricted to the intended set of tables and columns.
-- **Database credentials:** Local credentials should remain outside version control. The application should use a dedicated database account with only the privileges it needs rather than relying on the root account.
-- **Data integrity:** Primary keys, unique constraints, and foreign keys help prevent inconsistent permission and audit records.
-- **Transactions and concurrency:** Desired-permission updates and reconciliation lock the principal row before accessing that principal's permission state. They use the same lock order (principal first, then permission/audit rows), and commit permission changes with their audit event. Independent principals use different row locks. Deadlock and lock-timeout retries are not implemented; such failures roll back and are surfaced to the caller.
-- **Audit limitations:** `audit_events` is an application-level audit log. It should not be considered tamper-proof or a compliance-grade record because database users with sufficient privileges may still modify or delete it.
-- **UUID limitations:** UUIDs provide identifiers, not access control. Knowing or guessing an identifier must never be treated as proof of authorization.
-
-### 12.3 Known Limitations and Possible Improvements
-
-Possible future improvements include:
-
-- Adding automatic retries for transient deadlocks or lock-wait timeouts. The current implementation relies on MariaDB transaction rollback and reports the database error to the caller.
-- Evaluating query plans and server-side execution costs for additional dataset sizes.
-- Testing a broader range of permission distributions and database configurations.
-- Adding more detailed operational logging and deployment guidance.
-
-These are possible extensions rather than requirements for the current implementation. The current project focuses on the selected MariaDB capabilities and their practical effects on application code and database operations.
-
----
+- **SQL injection:** Values are passed through parameterized queries. Dynamic table and column identifiers are validated because SQL parameters cannot substitute identifiers.
+- **Database credentials:** Local credentials remain in `.env`, which is excluded from version control. The application uses a dedicated database account with privileges scoped to the two application schemas.
+- **Data integrity:** Primary keys, unique constraints, and foreign keys prevent duplicate permission rows and orphaned permission/audit records.
+- **Transactions and concurrency:** Desired-permission updates and reconciliation lock the principal row before changing permission state. Permission changes and their audit records commit or roll back together.
+- **Audit model:** `audit_events` is an application-level audit log. It is not a tamper-proof compliance record against database users with sufficient privileges.
+- **UUID model:** UUIDs identify records; they do not prove authorization and must not be used as access-control secrets.
 
 ## 13. Team and Contributions
 

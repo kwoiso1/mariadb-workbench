@@ -1,0 +1,45 @@
+services:
+  primary:
+    image: mariadb:11.8.9
+    environment:
+      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:?Set MARIADB_ROOT_PASSWORD in the repository .env file}
+    command:
+      - --server-id=101
+      - --log-bin=mariadb-bin
+      - --binlog-format=MIXED
+      - --gtid-strict-mode=ON
+    ports:
+      - "3310:3306"
+    volumes:
+      - replication_primary_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  replica:
+    image: mariadb:11.8.9
+    environment:
+      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:?Set MARIADB_ROOT_PASSWORD in the repository .env file}
+    command:
+      - --server-id=102
+      - --relay-log=relay-bin
+      - --read-only=ON
+      - --gtid-strict-mode=ON
+    ports:
+      - "3311:3306"
+    volumes:
+      - replication_replica_data:/var/lib/mysql
+    depends_on:
+      primary:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  replication_primary_data:
+  replication_replica_data:

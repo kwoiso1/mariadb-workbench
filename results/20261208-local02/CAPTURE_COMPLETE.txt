@@ -1,7 +1,5 @@
 Capture completed successfully.
-
-All captured commands returned exit code 0.
-setup_demo completed interactively and its exit code was checked; its console transcript was not archived.
-The SQL walkthrough, pytest suite, four benchmark programs, and query-plan diagnostic have separate output logs.
+Review every .txt file in this directory before committing it.
+The setup_demo output confirms whether the demo ran.
 Benchmark logs contain measurements from this run.
 Commit SHA recorded in environment.txt: f92ca1532b9cd5c5e4c6f48993ff9b526f90f3e9

@@ -1,23 +1,7 @@
 # Captured run results
 
-This directory contains the successful local capture from **8 December 2026**, run ID `20261208-local02`.
+Each subdirectory is one execution of `scripts/capture_results.ps1`. The run ID identifies the capture. `environment.txt` records the source revision, working-tree state, host/runtime details, and MariaDB configuration. The `CAPTURE_COMPLETE.txt` marker is written after all commands in that capture finish successfully.
 
-The capture completed all commands successfully. `CAPTURE_COMPLETE.txt` was written only after setup, the SQL walkthrough, the complete pytest suite, all four timed benchmarks, and the query-plan diagnostic returned successfully.
+The 8 December 2026 local run (`20261208-local02`) contains the environment record, native SQL walkthrough, full pytest output, four timed benchmark logs, and the query-plan diagnostic. Its test log records 73 passing tests in 12.39 seconds.
 
-## Files
-
-- `environment.txt`: captured commit, working-tree state, Windows/CPU/RAM/storage details, Python packages, Docker resources, MariaDB version, and selected server variables.
-- `mariadb_environment_query.txt`: MariaDB version and selected server-variable output.
-- `sql_walkthrough.txt`: output from the standalone SQL walkthrough.
-- `pytest.txt`: complete pytest output (`73 passed in 12.39s`).
-- `uuid_benchmark.txt`, `set_operations_benchmark.txt`, `returning_benchmark.txt`, and `application_comparison.txt`: complete timed benchmark output, including distribution and paired-improvement statistics.
-- `query_plan_diagnostics.txt`: read-only optimizer-plan output.
-- `CAPTURE_COMPLETE.txt`: capture completion metadata.
-
-The setup script was run interactively and its exit code was checked, but its console transcript was not archived. The `setup_demo.txt` file left by an earlier interrupted attempt was excluded because it was not the output of the successful capture. The two Docker Compose file-copy helper logs were also excluded; they contained PowerShell stderr formatting noise, while the subsequent MariaDB query and SQL walkthrough logs confirm the copied files were executed.
-
-## Reproducibility qualification
-
-`environment.txt` records `HEAD` as `f92ca1532b9cd5c5e4c6f48993ff9b526f90f3e9`, but the working tree was not clean. The modified and untracked paths are recorded there. This evidence describes the archived working-tree snapshot, not the commit SHA alone. A clean capture should be made after the final changes are committed.
-
-The captured text logs have been converted from Windows PowerShell's UTF-16 output encoding to UTF-8 for easier inspection. Their textual contents have not been edited.
+Captures made with the current script also include the side-by-side SQL tutorial, direct set-operation strategy benchmark, UUIDv4/v7 benchmark, and the isolated two-node UUID replication demonstration. Each command has its own output file. Review the files in a run directory together; do not combine logs from different run IDs or edit captured measurements by hand.

@@ -11,10 +11,6 @@ $ResultsRoot = Join-Path $RepositoryRoot "results"
 $RunDirectory = Join-Path $ResultsRoot $RunId
 $MariaDbSqlPath = Join-Path $env:TEMP ("mariadb-environment-" + [guid]::NewGuid().ToString("N") + ".sql")
 
-if (Test-Path -LiteralPath $RunDirectory) {
-    throw "Run directory already exists: $RunDirectory. Use a new RunId to avoid mixing captures."
-}
-
 New-Item -ItemType Directory -Force -Path $RunDirectory | Out-Null
 Push-Location $RepositoryRoot
 
@@ -52,11 +48,6 @@ function Invoke-Captured {
     $ExitCode = $global:LASTEXITCODE
 
     if (Test-Path -LiteralPath $LogPath) {
-        # Windows PowerShell 5.1 redirects output as UTF-16LE by default.
-        # Convert it to UTF-8 so the archived logs render correctly on GitHub.
-        $LogContent = Get-Content -LiteralPath $LogPath -Raw -Encoding Unicode
-        Set-Content -LiteralPath $LogPath -Value $LogContent -Encoding UTF8
-
         Get-Content -LiteralPath $LogPath | ForEach-Object {
             Write-Host $_
         }
@@ -171,6 +162,13 @@ SHOW VARIABLES WHERE Variable_name IN (
         docker compose exec -T db sh -lc 'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" workbench_native < /tmp/mariadb-workbench-walkthrough.sql'
     }
 
+    Invoke-Captured "copy_sql_comparison_tutorial" {
+        docker compose cp sql/comparison_tutorial.sql db:/tmp/mariadb-workbench-comparison-tutorial.sql
+    }
+    Invoke-Captured "sql_comparison_tutorial" {
+        docker compose exec -T db sh -lc 'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" workbench_native < /tmp/mariadb-workbench-comparison-tutorial.sql'
+    }
+
     Invoke-Captured "pytest" {
         python -m pytest -v
     }
@@ -191,6 +189,18 @@ SHOW VARIABLES WHERE Variable_name IN (
         python -m benchmarks.application_comparison
     }
 
+    Invoke-Captured "set_operation_strategies" {
+        python -m benchmarks.set_operation_strategies
+    }
+
+    Invoke-Captured "uuid_version_benchmark" {
+        python -m benchmarks.uuid_version_benchmark
+    }
+
+    Invoke-Captured "uuid_replication_demo" {
+        python scripts/replication_demo.py
+    }
+
     Invoke-Captured "query_plan_diagnostics" {
         python -m benchmarks.query_plan_diagnostics alice
     }
@@ -198,8 +208,9 @@ SHOW VARIABLES WHERE Variable_name IN (
     @(
         "Capture completed successfully."
         "Review every .txt file in this directory before committing it."
-        "setup_demo completed interactively with exit code 0; its console transcript is not archived."
+        "The setup_demo output confirms whether the demo ran."
         "Benchmark logs contain measurements from this run."
+        "The UUID replication log records the isolated primary/replica experiment."
         "Commit SHA recorded in environment.txt: $Commit"
     ) | Set-Content -Path (Join-Path $RunDirectory "CAPTURE_COMPLETE.txt")
 
