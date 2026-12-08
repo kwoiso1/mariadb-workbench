@@ -665,6 +665,41 @@ The median paired native improvement was 18.85%. Lookup and join timings were cl
 
 The storage experiment used 50,000 parent rows and 150,000 child rows. Estimated InnoDB page allocation was 43.23 MB for the conventional tables/indexes and 30.94 MB for native UUID tables/indexes, a 28.4% reduction in this dataset. These are allocation estimates, not exact on-disk file sizes.
 
+### UUIDv4 versus UUIDv7: insertion latency and ordering
+
+This is a separate experiment from the `CHAR(36)` versus native UUID storage
+comparison. Both tables use the same MariaDB `UUID` type, InnoDB, primary-key
+structure, and database-side generation. The UUID version is the variable
+under comparison.
+
+The benchmark inserts 10,000 rows per trial, with 15 measured rounds and
+3 warmups. Execution order alternates between UUIDv4 and UUIDv7. The timed
+section includes multi-row INSERT execution and commit; connection setup,
+table cleanup, and validation are excluded.
+
+| Measurement | UUIDv4 | UUIDv7 |
+|---|---:|---:|
+| Median insertion time | 296.637 ms | 298.649 ms |
+| Mean insertion time | 294.876 ms | 299.308 ms |
+| Standard deviation | 19.567 ms | 16.073 ms |
+| IQR | 24.432 ms | 27.891 ms |
+| Adjacent inserted UUIDs in increasing order | 50.14% | 100.00% |
+
+UUIDv7 produced completely increasing adjacent identifiers in this
+sequential insertion experiment, while UUIDv4 was approximately random
+with respect to insertion order. Their median insertion times were
+similar in this workload.
+
+The ordering measurement compares each inserted UUID with the UUID from
+the preceding insertion sequence. It is an indicator of insertion-order
+locality, not a direct measurement of InnoDB page splits or index
+fragmentation.
+
+The benchmark source is
+[`benchmarks/uuid_version_benchmark.py`](benchmarks/uuid_version_benchmark.py),
+and the complete captured output is
+[`results/20261208-clean01/uuid_version_benchmark.txt`](results/20261208-clean01/uuid_version_benchmark.txt).
+
 ### Set operations
 
 The benchmark used 25 measured pairs and 5 warmup pairs, with alternating order. At 5,000 permissions:
