@@ -151,7 +151,14 @@ SHOW VARIABLES WHERE Variable_name IN (
 '@ | Set-Content -LiteralPath $MariaDbSqlPath -Encoding ASCII
 
     Invoke-Captured "copy_mariadb_environment_sql" {
-        docker compose cp $MariaDbSqlPath db:/tmp/mariadb-environment.sql
+        $copyOutput = & docker compose cp $MariaDbSqlPath db:/tmp/mariadb-environment.sql 2>&1
+        $copyExitCode = $LASTEXITCODE
+
+        $copyOutput | ForEach-Object { Write-Host $_ }
+
+        if ($copyExitCode -ne 0) {
+            throw "Failed to copy MariaDB environment SQL into the container (exit code: $copyExitCode)."
+        }
     }
 
     Invoke-Captured "mariadb_environment_query" {
